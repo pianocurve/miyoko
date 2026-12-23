@@ -186,10 +186,30 @@
       transform: scale(0.95);
     }
 
-    .ctrl-btn.is-pedal-active {
-      border-color: rgba(255, 212, 59, 0.75);
-      color: #FFD43B;
-      background-color: rgba(255, 212, 59, 0.14);
+    /* 全画面（集中表示）モード：余計なUIを非表示 */
+    body.is-clean-fullscreen .header-bar,
+    body.is-clean-fullscreen .footer-hint,
+    body.is-clean-fullscreen .bottom-bar {
+      display: none !important;
+    }
+
+    .exit-clean-fullscreen-btn {
+      position: fixed;
+      top: calc(env(safe-area-inset-top, 0px) + 12px);
+      right: calc(env(safe-area-inset-right, 0px) + 14px);
+      z-index: 60;
+      display: none;
+      opacity: 0.35;
+      transition: opacity 0.2s ease;
+    }
+
+    .exit-clean-fullscreen-btn:hover,
+    .exit-clean-fullscreen-btn:active {
+      opacity: 0.9;
+    }
+
+    body.is-clean-fullscreen .exit-clean-fullscreen-btn {
+      display: inline-flex;
     }
 
     /* iPadOS Safari向けBluetoothペダル・キーボード受信用（画面内・選択可能・ソフトキーボード非表示） */
@@ -557,6 +577,9 @@
       <button class="ctrl-btn" id="btn-scale-up" type="button" aria-label="文字を大きく">A+</button>
       <button class="ctrl-btn" id="btn-edit-lyrics" type="button" aria-label="歌詞を編集">歌詞編集</button>
     </div>
+
+    <!-- 全画面（集中表示）モード解除用の控えめなボタン -->
+    <button class="ctrl-btn exit-clean-fullscreen-btn" id="btn-exit-clean-fullscreen" type="button" aria-label="全画面を解除">解除</button>
   </div>
 
   <!-- 歌詞編集モーダル -->
@@ -846,20 +869,35 @@
       btnTheme.textContent = `配色: ${themes[themeIndex].name}`;
     }
 
+    const btnExitCleanFullscreen = document.getElementById("btn-exit-clean-fullscreen");
+    let isCleanFullscreen = false;
+
     /**
-     * 全画面表示の切り替え（Safari/iPadOS向けwebkitプレフィックス対応）
+     * 全画面表示・余計なUI非表示の切り替え（iPadホーム画面PWAにも対応）
      */
+    function setCleanFullscreen(enabled) {
+      isCleanFullscreen = enabled;
+      document.body.classList.toggle("is-clean-fullscreen", enabled);
+      btnFullscreen.textContent = enabled ? "解除" : "全画面";
+      setTimeout(() => {
+        applyDynamicScale();
+        scrollToActiveLine();
+      }, 120);
+    }
+
     function toggleFullscreen() {
       const docEl = document.documentElement;
-      const isFullscreen = document.fullscreenElement || document.webkitFullscreenElement;
-      if (!isFullscreen) {
+      const isNativeFullscreen = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+      const nextState = !(isCleanFullscreen || isNativeFullscreen);
+
+      setCleanFullscreen(nextState);
+
+      if (nextState) {
         const req = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
         if (req) {
           Promise.resolve(req.call(docEl)).catch(() => {});
-        } else {
-          alert("このブラウザでは全画面APIに対応していません。\nSafariの共有メニューから「ホーム画面に追加」すると全画面で表示できます。");
         }
-      } else {
+      } else if (isNativeFullscreen) {
         const exit = document.exitFullscreen || document.webkitExitFullscreen;
         if (exit) {
           Promise.resolve(exit.call(document)).catch(() => {});
@@ -868,14 +906,21 @@
     }
 
     function handleFullscreenChange() {
-      const isFullscreen = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
-      btnFullscreen.textContent = isFullscreen ? "解除" : "全画面";
-      // 全画面切替直後の高さ変化に合わせて再計算
-      setTimeout(() => {
-        applyDynamicScale();
-        scrollToActiveLine();
-      }, 120);
+      const isNativeFullscreen = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+      if (!isNativeFullscreen && isCleanFullscreen) {
+        setCleanFullscreen(false);
+      } else if (isNativeFullscreen && !isCleanFullscreen) {
+        setCleanFullscreen(true);
+      }
     }
+
+    btnExitCleanFullscreen.addEventListener("click", (event) => {
+      event.stopPropagation();
+      if (isCleanFullscreen || document.fullscreenElement || document.webkitFullscreenElement) {
+        toggleFullscreen();
+      }
+      armPedalFocus();
+    });
 
     document.addEventListener("fullscreenchange", handleFullscreenChange);
     document.addEventListener("webkitfullscreenchange", handleFullscreenChange);
@@ -1059,7 +1104,8 @@
     });
 
     keyCaptureInput.addEventListener("blur", () => {
-      updatePedalStatusUI();
+      // 画面タップ直後に armPedalFocus() でフォーカスが戻るため、一瞬のチカチカを防ぐ
+      setTimeout(updatePedalStatusUI, 80);
     });
 
     // 日本語IME経由でSpaceや文字・Backspaceが入った場合のフォールバック
