@@ -186,15 +186,31 @@
       transform: scale(0.95);
     }
 
-    /* スクロール表示ステージ */
+    .ctrl-btn.is-pedal-active {
+      border-color: rgba(255, 212, 59, 0.75);
+      color: #FFD43B;
+      background-color: rgba(255, 212, 59, 0.14);
+    }
+
+    /* iPadOS Safari向けBluetoothペダル・キーボード受信用（画面内・選択可能・ソフトキーボード非表示） */
     .key-capture-input {
       position: fixed;
-      left: -9999px;
-      top: 0;
-      width: 1px;
-      height: 1px;
-      opacity: 0;
-      pointer-events: none;
+      top: 4px;
+      left: 4px;
+      width: 4px;
+      height: 4px;
+      opacity: 0.01;
+      border: 0;
+      padding: 0;
+      margin: 0;
+      background: transparent;
+      color: transparent;
+      caret-color: transparent;
+      font-size: 16px;
+      outline: none;
+      z-index: 1;
+      user-select: text;
+      -webkit-user-select: text;
     }
 
     .stage {
@@ -500,14 +516,27 @@
       <div class="header-controls">
         <select class="song-select" id="song-select" aria-label="曲を選択"></select>
         <div class="line-counter" id="line-counter">1 / 20</div>
+        <button class="ctrl-btn" id="btn-pedal" type="button" aria-label="ペダル入力を有効化">ペダル: タップ</button>
         <button class="ctrl-btn" id="btn-theme" type="button" aria-label="配色切り替え">配色切替</button>
         <button class="ctrl-btn" id="btn-reset" type="button" aria-label="最初へ戻る">最初へ</button>
         <button class="ctrl-btn" id="btn-fullscreen" type="button" aria-label="全画面切り替え">全画面</button>
       </div>
     </header>
 
-    <!-- iPadOS向けキー入力受け取り用（ソフトキーボードを出さないよう inputmode="none"） -->
-    <input type="text" id="key-capture-input" class="key-capture-input" inputmode="none" readonly aria-hidden="true">
+    <!-- iPadOS向けキー入力受け取り用（readonlyを外しuser-select:textにすることでiPadOSのカーソル移動イベントを受信） -->
+    <input
+      type="text"
+      id="key-capture-input"
+      class="key-capture-input"
+      inputmode="none"
+      autocomplete="off"
+      autocorrect="off"
+      autocapitalize="off"
+      spellcheck="false"
+      lang="en"
+      value="abxyz"
+      aria-hidden="true"
+    >
 
     <!-- スクロールステージ -->
     <main class="stage" id="stage" tabindex="0" aria-label="歌詞スクロール表示エリア">
@@ -595,6 +624,7 @@
     const bottomBar = document.getElementById("bottom-bar");
     const scaleIndicator = document.getElementById("scale-indicator");
 
+    const btnPedal = document.getElementById("btn-pedal");
     const btnTheme = document.getElementById("btn-theme");
     const btnReset = document.getElementById("btn-reset");
     const btnFullscreen = document.getElementById("btn-fullscreen");
@@ -687,6 +717,7 @@
         el.addEventListener("click", (event) => {
           event.stopPropagation();
           setActiveLine(idx);
+          armPedalFocus();
           wakeControls();
         });
         trackEl.appendChild(el);
@@ -759,34 +790,6 @@
       }
 
       trackEl.style.transform = `translate3d(0, ${translateY}px, 0)`;
-    }
-
-    /**
-     * アクティブ行を更新し、状態クラスとカウンターを反映
-     */
-    function setActiveLine(index) {
-      if (lyrics.length === 0) return;
-      const clamped = Math.max(0, Math.min(index, lyrics.length - 1));
-      activeIndex = clamped;
-
-      lineElements.forEach((el, idx) => {
-        el.classList.remove("is-active", "is-next", "is-next-2", "is-prev", "is-past");
-        if (idx === activeIndex) {
-          el.classList.add("is-active");
-        } else if (idx === activeIndex + 1) {
-          el.classList.add("is-next");
-        } else if (idx === activeIndex + 2) {
-          el.classList.add("is-next-2");
-        } else if (idx === activeIndex - 1) {
-          el.classList.add("is-prev");
-        } else if (idx < activeIndex - 1) {
-          el.classList.add("is-past");
-        }
-      });
-
-      counterEl.textContent = `${activeIndex + 1} / ${lyrics.length}`;
-      applyDynamicScale();
-      requestAnimationFrame(scrollToActiveLine);
     }
 
     /**
@@ -914,6 +917,7 @@
 
     function closeEditModal() {
       editModal.classList.remove("is-open");
+      armPedalFocus();
       wakeControls();
     }
 
@@ -999,6 +1003,97 @@
       reader.readAsText(file, "UTF-8");
     }
 
+    // --- Bluetooth譜めくりペダル・キーボード入力制御（iPadOS Safari完全対応） ---
+    const KEY_SENTINEL = "abxyz";
+    const KEY_CARET_CENTER = 2;
+    let isResettingSentinel = false;
+    let lastPedalActionAt = 0;
+
+    function resetKeyCaptureSentinel() {
+      isResettingSentinel = true;
+      keyCaptureInput.value = KEY_SENTINEL;
+      try {
+        keyCaptureInput.setSelectionRange(KEY_CARET_CENTER, KEY_CARET_CENTER);
+      } catch (e) {
+        // 非対応環境では無視
+      }
+      setTimeout(() => {
+        isResettingSentinel = false;
+      }, 0);
+    }
+
+    function updatePedalStatusUI() {
+      const active = document.activeElement === keyCaptureInput;
+      btnPedal.textContent = active ? "ペダル: ON" : "ペダル: タップ";
+      btnPedal.classList.toggle("is-pedal-active", active);
+    }
+
+    function armPedalFocus() {
+      if (editModal.classList.contains("is-open")) return;
+      resetKeyCaptureSentinel();
+      try {
+        keyCaptureInput.focus({ preventScroll: true });
+        keyCaptureInput.setSelectionRange(KEY_CARET_CENTER, KEY_CARET_CENTER);
+      } catch (e) {
+        keyCaptureInput.focus();
+      }
+      updatePedalStatusUI();
+    }
+
+    function triggerPedalMove(direction) {
+      const now = performance.now();
+      // keydown と selectionchange の二重発火を防止（65ms以内の重複は無視）
+      if (now - lastPedalActionAt < 65) return;
+      lastPedalActionAt = now;
+      if (direction === "next") {
+        nextLine();
+      } else {
+        prevLine();
+      }
+      wakeControls();
+    }
+
+    keyCaptureInput.addEventListener("focus", () => {
+      resetKeyCaptureSentinel();
+      updatePedalStatusUI();
+    });
+
+    keyCaptureInput.addEventListener("blur", () => {
+      updatePedalStatusUI();
+    });
+
+    // 日本語IME経由でSpaceや文字・Backspaceが入った場合のフォールバック
+    keyCaptureInput.addEventListener("input", () => {
+      if (isResettingSentinel || editModal.classList.contains("is-open")) return;
+      const val = keyCaptureInput.value;
+      if (val.length < KEY_SENTINEL.length) {
+        triggerPedalMove("prev");
+      } else if (val !== KEY_SENTINEL) {
+        triggerPedalMove("next");
+      }
+      resetKeyCaptureSentinel();
+    });
+
+    // iPadOS Safariで矢印キーがkeydownを出さずにカーソル位置だけ動かす場合の検出
+    document.addEventListener("selectionchange", () => {
+      if (isResettingSentinel || editModal.classList.contains("is-open")) return;
+      if (document.activeElement !== keyCaptureInput) return;
+      const pos = keyCaptureInput.selectionStart;
+      if (typeof pos !== "number" || pos === KEY_CARET_CENTER) return;
+      if (pos > KEY_CARET_CENTER) {
+        triggerPedalMove("next");
+      } else if (pos < KEY_CARET_CENTER) {
+        triggerPedalMove("prev");
+      }
+      resetKeyCaptureSentinel();
+    });
+
+    btnPedal.addEventListener("click", (event) => {
+      event.stopPropagation();
+      armPedalFocus();
+      wakeControls();
+    });
+
     // ステージ背景タップ・クリック（左/上＝戻る、右/下＝次へ）
     stageEl.addEventListener("click", (event) => {
       const rect = stageEl.getBoundingClientRect();
@@ -1010,7 +1105,7 @@
       } else {
         nextLine();
       }
-      keyCaptureInput.focus({ preventScroll: true });
+      armPedalFocus();
       wakeControls();
     });
 
@@ -1018,30 +1113,35 @@
     btnTheme.addEventListener("click", (event) => {
       event.stopPropagation();
       cycleTheme();
+      armPedalFocus();
       wakeControls();
     });
 
     btnReset.addEventListener("click", (event) => {
       event.stopPropagation();
       resetToStart();
+      armPedalFocus();
       wakeControls();
     });
 
     btnFullscreen.addEventListener("click", (event) => {
       event.stopPropagation();
       toggleFullscreen();
+      armPedalFocus();
       wakeControls();
     });
 
     btnScaleDown.addEventListener("click", (event) => {
       event.stopPropagation();
       updateUserScale(userScale - 0.1);
+      armPedalFocus();
       wakeControls();
     });
 
     btnScaleUp.addEventListener("click", (event) => {
       event.stopPropagation();
       updateUserScale(userScale + 0.1);
+      armPedalFocus();
       wakeControls();
     });
 
@@ -1089,7 +1189,6 @@
 
     // キーボード操作（モーダル表示中は無効化、captureフェーズで確実に捕捉）
     document.addEventListener("keydown", (event) => {
-      footerHint.textContent = `KEY: "${event.key}" / code: "${event.code}" / keyCode: ${event.keyCode}`;
       if (editModal.classList.contains("is-open")) {
         if (event.key === "Escape") {
           closeEditModal();
@@ -1097,22 +1196,37 @@
         return;
       }
       const key = event.key;
-      if (key === "ArrowDown" || key === "ArrowRight" || key === "PageDown" || key === " " || key === "Enter") {
+      const code = event.keyCode;
+      if (
+        key === "ArrowDown" || key === "ArrowRight" || key === "PageDown" ||
+        key === " " || key === "Enter" ||
+        code === 39 || code === 40 || code === 34 || code === 32 || code === 13
+      ) {
         event.preventDefault();
         event.stopPropagation();
-        nextLine();
-      } else if (key === "ArrowUp" || key === "ArrowLeft" || key === "PageUp") {
+        triggerPedalMove("next");
+        if (document.activeElement === keyCaptureInput) {
+          resetKeyCaptureSentinel();
+        }
+      } else if (
+        key === "ArrowUp" || key === "ArrowLeft" || key === "PageUp" || key === "Backspace" ||
+        code === 37 || code === 38 || code === 33 || code === 8
+      ) {
         event.preventDefault();
         event.stopPropagation();
-        prevLine();
+        triggerPedalMove("prev");
+        if (document.activeElement === keyCaptureInput) {
+          resetKeyCaptureSentinel();
+        }
       } else if (key === "Home") {
         event.preventDefault();
         resetToStart();
+        wakeControls();
       } else if (key === "f" || key === "F") {
         event.preventDefault();
         toggleFullscreen();
+        wakeControls();
       }
-      wakeControls();
     }, true);
 
     // 画面リサイズ時に中央位置と自動スケールを再計算
@@ -1217,14 +1331,25 @@
       event.stopPropagation();
       loadSong(Number(event.target.value));
       songSelectEl.blur();
+      armPedalFocus();
       wakeControls();
     });
     loadSongsFromJson();
-    keyCaptureInput.focus({ preventScroll: true });
+    armPedalFocus();
     wakeControls();
 
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-      navigator.serviceWorker.register("./sw.js").catch(() => {});
+      let refreshing = false;
+      navigator.serviceWorker.addEventListener("controllerchange", () => {
+        if (!refreshing) {
+          refreshing = true;
+          window.location.reload();
+        }
+      });
+      navigator.serviceWorker
+        .register("./sw.js?v=3", { updateViaCache: "none" })
+        .then((reg) => reg.update())
+        .catch(() => {});
     }
   </script>
 </body>
