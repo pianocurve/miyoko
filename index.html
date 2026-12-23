@@ -957,6 +957,7 @@
           songs = valid.map((s, idx) => ({
             id: typeof s.id === "string" && s.id ? s.id : `song-${Date.now()}-${idx}`,
             title: s.title,
+            credits: typeof s.credits === "string" ? s.credits : formatSongCredits(s),
             lines: s.lines.map((line) => String(line))
           }));
           saveSongsToStorage();
