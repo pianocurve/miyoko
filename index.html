@@ -1073,6 +1073,7 @@
 
     // キーボード操作（モーダル表示中は無効化、captureフェーズで確実に捕捉）
     document.addEventListener("keydown", (event) => {
+      footerHint.textContent = `KEY: "${event.key}" / code: "${event.code}" / keyCode: ${event.keyCode}`;
       if (editModal.classList.contains("is-open")) {
         if (event.key === "Escape") {
           closeEditModal();
