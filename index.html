@@ -1071,8 +1071,8 @@
       }
     });
 
-    // キーボード操作（モーダル表示中は無効化）
-    window.addEventListener("keydown", (event) => {
+    // キーボード操作（モーダル表示中は無効化、captureフェーズで確実に捕捉）
+    document.addEventListener("keydown", (event) => {
       if (editModal.classList.contains("is-open")) {
         if (event.key === "Escape") {
           closeEditModal();
@@ -1082,9 +1082,11 @@
       const key = event.key;
       if (key === "ArrowDown" || key === "ArrowRight" || key === "PageDown" || key === " " || key === "Enter") {
         event.preventDefault();
+        event.stopPropagation();
         nextLine();
       } else if (key === "ArrowUp" || key === "ArrowLeft" || key === "PageUp") {
         event.preventDefault();
+        event.stopPropagation();
         prevLine();
       } else if (key === "Home") {
         event.preventDefault();
@@ -1094,7 +1096,7 @@
         toggleFullscreen();
       }
       wakeControls();
-    });
+    }, true);
 
     // 画面リサイズ時に中央位置と自動スケールを再計算
     window.addEventListener("resize", () => {
@@ -1197,6 +1199,7 @@
     songSelectEl.addEventListener("change", (event) => {
       event.stopPropagation();
       loadSong(Number(event.target.value));
+      songSelectEl.blur();
       wakeControls();
     });
     loadSongsFromJson();
