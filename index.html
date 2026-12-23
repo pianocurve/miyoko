@@ -1,0 +1,1209 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <link rel="manifest" href="./manifest.json">
+  <title>ジングル・ベル - スクロール大型歌詞ビューワー</title>
+  <style>
+    /* 配色テーマ定義（高齢者向けの視認性重視） */
+    :root {
+      --bg-color: #111111;
+      --bg-rgb: 17, 17, 17;
+      --active-color: #FFD43B;
+      --next-color: #FFFFFF;
+      --prev-color: #E0E0E0;
+      --next-2-color: #CCCCCC;
+      --inactive-color: #B0B0B0;
+      --sub-color: #888888;
+      --btn-bg: rgba(255, 255, 255, 0.08);
+      --btn-border: rgba(255, 255, 255, 0.16);
+      --btn-text: #d0d0d0;
+      --user-scale: 1;
+      --auto-scale: 1;
+    }
+
+    body.theme-navy {
+      --bg-color: #121820;
+      --bg-rgb: 18, 24, 32;
+      --active-color: #FFD43B;
+      --next-color: #FFFFFF;
+      --prev-color: #E2E8F0;
+      --next-2-color: #CBD5E1;
+      --inactive-color: #94A3B8;
+      --sub-color: #7c8ea3;
+    }
+
+    body.theme-bw {
+      --bg-color: #000000;
+      --bg-rgb: 0, 0, 0;
+      --active-color: #FFFFFF;
+      --next-color: #F5F5F0;
+      --prev-color: #E0E0E0;
+      --next-2-color: #CCCCCC;
+      --inactive-color: #A0A0A0;
+      --sub-color: #888888;
+    }
+
+    body.theme-navy {
+      --bg-color: #121820;
+      --bg-rgb: 18, 24, 32;
+      --active-color: #F5F5F0;
+      --inactive-color: #9AA8B8;
+      --sub-color: #6a7a8c;
+    }
+
+    body.theme-bw {
+      --bg-color: #000000;
+      --bg-rgb: 0, 0, 0;
+      --active-color: #FFFFFF;
+      --inactive-color: #B0B0B0;
+      --sub-color: #777777;
+    }
+
+    * {
+      box-sizing: border-box;
+      -webkit-tap-highlight-color: transparent;
+    }
+
+    html,
+    body {
+      margin: 0;
+      padding: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background-color: #000000;
+      color: var(--active-color);
+      font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", "Meiryo", sans-serif;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    /* 16:9 固定テレビステージ（コンテナクエリ基準） */
+    .tv-frame {
+      position: relative;
+      width: min(100vw, 177.78vh);
+      height: min(100vh, 56.25vw);
+      aspect-ratio: 16 / 9;
+      background-color: var(--bg-color);
+      overflow: hidden;
+      container-type: size;
+      transition: background-color 0.35s ease, color 0.35s ease;
+    }
+
+    /* 上部ミニヘッダー */
+    .header-bar {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      padding: 2.2cqh 3.2cqw;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      z-index: 30;
+      transition: opacity 0.4s ease;
+    }
+
+    .header-bar.is-idle {
+      opacity: 0.35;
+    }
+
+    .header-bar:hover {
+      opacity: 1;
+    }
+
+    .song-title {
+      font-size: clamp(12px, 2.4cqh, 28px);
+      font-weight: 700;
+      color: var(--sub-color);
+      letter-spacing: 0.08em;
+      pointer-events: none;
+    }
+
+    .song-select {
+      background-color: var(--btn-bg);
+      border: 1px solid var(--btn-border);
+      color: var(--btn-text);
+      border-radius: 9999px;
+      padding: 0.7cqh 1.2cqw;
+      font-size: clamp(10px, 1.7cqh, 18px);
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      max-width: 28cqw;
+    }
+
+    .song-select option {
+      background-color: #1a1d24;
+      color: #ffffff;
+    }
+
+    .header-controls {
+      display: flex;
+      align-items: center;
+      gap: 0.8cqw;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .line-counter {
+      font-size: clamp(11px, 2cqh, 22px);
+      font-weight: 700;
+      color: var(--sub-color);
+      margin-right: 0.5cqw;
+      font-variant-numeric: tabular-nums;
+      pointer-events: none;
+    }
+
+    .ctrl-btn {
+      background-color: var(--btn-bg);
+      border: 1px solid var(--btn-border);
+      color: var(--btn-text);
+      border-radius: 9999px;
+      padding: 0.8cqh 1.4cqw;
+      font-size: clamp(10px, 1.7cqh, 18px);
+      font-weight: 700;
+      font-family: inherit;
+      cursor: pointer;
+      white-space: nowrap;
+      transition: background-color 0.15s ease, color 0.15s ease, transform 0.1s ease;
+    }
+
+    .ctrl-btn:hover {
+      background-color: rgba(255, 255, 255, 0.2);
+      color: #ffffff;
+    }
+
+    .ctrl-btn:active {
+      transform: scale(0.95);
+    }
+
+    /* スクロール表示ステージ */
+    .stage {
+      position: relative;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      cursor: pointer;
+    }
+
+    /* 歌詞リスト本体（transformで滑らかに上下移動） */
+    .lyrics-track {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 0;
+      padding: 0 5.5cqw;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      text-align: left;
+      will-change: transform;
+      transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+      z-index: 5;
+    }
+
+    /* 各歌詞行（16:9フレームに合わせて最大限大きく表示） */
+    .lyric-line {
+      width: 100%;
+      max-width: 89cqw;
+      padding: 0.35em 0;
+      font-size: calc(min(8.2cqw, 13.5cqh) * var(--user-scale) * var(--auto-scale));
+      font-weight: 800;
+      line-height: 1.3;
+      letter-spacing: 0.04em;
+      color: var(--inactive-color);
+      opacity: 0.35;
+      transform: scale(0.62);
+      transform-origin: left center;
+      transition:
+        transform 0.55s cubic-bezier(0.22, 1, 0.36, 1),
+        opacity 0.45s ease,
+        color 0.35s ease,
+        font-size 0.35s ease;
+      cursor: pointer;
+    }
+
+    /* 現在のアクティブ行（中央42%付近） - 大きくくっきり表示 */
+    .lyric-line.is-active {
+      color: var(--active-color);
+      opacity: 1;
+      transform: scale(1);
+    }
+
+    /* すぐ次の行（先読みしやすいように白系でくっきり大きく表示） */
+    .lyric-line.is-next {
+      color: var(--next-color);
+      opacity: 0.92;
+      transform: scale(0.8);
+    }
+
+    /* 1つ前の行（今歌ったばかりの内容が分かるように明るめのオフホワイトで表示） */
+    .lyric-line.is-prev {
+      color: var(--prev-color);
+      opacity: 0.7;
+      transform: scale(0.72);
+    }
+
+    /* 2つ先の行（控えめに先読み） */
+    .lyric-line.is-next-2 {
+      color: var(--next-2-color);
+      opacity: 0.55;
+      transform: scale(0.65);
+    }
+
+    /* すでに歌い終わった行（2つ以上前） */
+    .lyric-line.is-past {
+      color: var(--inactive-color);
+      opacity: 0.35;
+      transform: scale(0.6);
+    }
+
+    /* 曲タイトル・作詞作曲表示用の先頭行 */
+    .lyric-line.is-title-line .title-credit {
+      display: block;
+      margin-top: 0.35em;
+      font-size: 0.45em;
+      font-weight: 600;
+      color: var(--next-color);
+      opacity: 0.85;
+      line-height: 1.5;
+    }
+
+    /* 上下のグラデーションマスク（控えめにして1行目の上端が暗くならないように調整） */
+    .fade-mask {
+      position: absolute;
+      left: 0;
+      right: 0;
+      pointer-events: none;
+      z-index: 15;
+    }
+
+    .fade-mask-top {
+      top: 0;
+      height: 11cqh;
+      background: linear-gradient(to bottom,
+          rgba(var(--bg-rgb), 0.92) 0%,
+          rgba(var(--bg-rgb), 0.4) 55%,
+          rgba(var(--bg-rgb), 0) 100%);
+    }
+
+    .fade-mask-bottom {
+      bottom: 0;
+      height: 14cqh;
+      background: linear-gradient(to top,
+          rgba(var(--bg-rgb), 0.92) 0%,
+          rgba(var(--bg-rgb), 0.4) 55%,
+          rgba(var(--bg-rgb), 0) 100%);
+    }
+
+    /* 画面下部の控えめな操作ガイド */
+    .footer-hint {
+      position: absolute;
+      bottom: 2cqh;
+      left: 3.2cqw;
+      font-size: clamp(10px, 1.5cqh, 16px);
+      font-weight: 600;
+      color: var(--sub-color);
+      opacity: 0.5;
+      letter-spacing: 0.05em;
+      pointer-events: none;
+      z-index: 25;
+      white-space: nowrap;
+      transition: opacity 0.4s ease;
+    }
+
+    .footer-hint.is-idle {
+      opacity: 0.2;
+    }
+
+    /* 下部コントロールバー（A-/A+、歌詞編集） */
+    .bottom-bar {
+      position: absolute;
+      bottom: 1.8cqh;
+      right: 3cqw;
+      display: flex;
+      align-items: center;
+      gap: 0.6cqw;
+      z-index: 30;
+      transition: opacity 0.4s ease;
+    }
+
+    .bottom-bar.is-idle {
+      opacity: 0.25;
+    }
+
+    .bottom-bar:hover {
+      opacity: 1;
+    }
+
+    .scale-indicator {
+      font-size: clamp(10px, 1.5cqh, 16px);
+      font-weight: 700;
+      color: var(--sub-color);
+      min-width: 40px;
+      text-align: center;
+      font-variant-numeric: tabular-nums;
+      pointer-events: none;
+    }
+
+    /* 歌詞編集モーダル */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.78);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+      z-index: 100;
+      backdrop-filter: blur(4px);
+    }
+
+    .modal-backdrop.is-open {
+      display: flex;
+    }
+
+    .modal-panel {
+      width: min(680px, 100%);
+      max-height: 88vh;
+      background: #1a1d24;
+      color: #f5f5f5;
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 18px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+    }
+
+    .modal-title {
+      font-size: 1.1rem;
+      font-weight: 700;
+      margin: 0;
+      color: #FFD43B;
+    }
+
+    .modal-note {
+      font-size: 0.85rem;
+      color: #b5bcc7;
+      margin: 0;
+      line-height: 1.5;
+    }
+
+    .modal-textarea {
+      width: 100%;
+      min-height: 260px;
+      flex: 1;
+      background: #111318;
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 12px;
+      padding: 12px 14px;
+      font-family: inherit;
+      font-size: 1rem;
+      line-height: 1.6;
+      resize: vertical;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .modal-actions {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+    }
+
+    .modal-actions-group {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+
+    .modal-input {
+      width: 100%;
+      background: #111318;
+      color: #ffffff;
+      border: 1px solid rgba(255, 255, 255, 0.2);
+      border-radius: 10px;
+      padding: 8px 12px;
+      font-family: inherit;
+      font-size: 0.95rem;
+      user-select: text;
+      -webkit-user-select: text;
+    }
+
+    .modal-btn-primary {
+      background: #FFD43B;
+      color: #111111;
+      border-color: #FFD43B;
+    }
+
+    .modal-btn-primary:hover {
+      background: #ffe066;
+      color: #111111;
+    }
+
+    @media (max-width: 640px) {
+      .header-bar {
+        padding: 12px 4vw;
+      }
+
+      .lyric-line {
+        font-size: calc(clamp(24px, min(8vw, 10.5vh), 64px) * var(--user-scale) * var(--auto-scale));
+        padding: 0.48em 0;
+      }
+
+      .ctrl-btn {
+        padding: 6px 10px;
+      }
+
+      .footer-hint {
+        display: none;
+      }
+
+      .bottom-bar {
+        left: 50%;
+        right: auto;
+        transform: translateX(-50%);
+      }
+    }
+  </style>
+</head>
+
+<body>
+  <div class="tv-frame" id="tv-frame">
+    <!-- 上部ヘッダー（曲名・カウンター・最小限の操作ボタン） -->
+    <header class="header-bar" id="header-bar">
+      <div class="song-title" id="song-title">ジングル・ベル</div>
+      <div class="header-controls">
+        <select class="song-select" id="song-select" aria-label="曲を選択"></select>
+        <div class="line-counter" id="line-counter">1 / 20</div>
+        <button class="ctrl-btn" id="btn-theme" type="button" aria-label="配色切り替え">配色切替</button>
+        <button class="ctrl-btn" id="btn-reset" type="button" aria-label="最初へ戻る">最初へ</button>
+        <button class="ctrl-btn" id="btn-fullscreen" type="button" aria-label="全画面切り替え">全画面</button>
+      </div>
+    </header>
+
+    <!-- スクロールステージ -->
+    <main class="stage" id="stage" aria-label="歌詞スクロール表示エリア">
+      <div class="lyrics-track" id="lyrics-track"></div>
+    </main>
+
+    <!-- 上下グラデーションフェード -->
+    <div class="fade-mask fade-mask-top"></div>
+    <div class="fade-mask fade-mask-bottom"></div>
+
+    <!-- 控えめな操作ヒント -->
+    <div class="footer-hint" id="footer-hint">左/上タップ：戻る ・ 右/下タップ：次へ ・ 行をタップ：移動</div>
+
+    <!-- 下部コンパクト操作バー（サイズ微調整・歌詞編集） -->
+    <div class="bottom-bar" id="bottom-bar">
+      <button class="ctrl-btn" id="btn-scale-down" type="button" aria-label="文字を小さく">A-</button>
+      <span class="scale-indicator" id="scale-indicator">100%</span>
+      <button class="ctrl-btn" id="btn-scale-up" type="button" aria-label="文字を大きく">A+</button>
+      <button class="ctrl-btn" id="btn-edit-lyrics" type="button" aria-label="歌詞を編集">歌詞編集</button>
+    </div>
+  </div>
+
+  <!-- 歌詞編集モーダル -->
+  <div class="modal-backdrop" id="edit-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-panel">
+      <h2 class="modal-title" id="modal-title">歌詞編集</h2>
+      <p class="modal-note">1行ごとに画面が切り替わります。行内の半角・全角スペースはそのまま折り返し（改行）位置になります。</p>
+      <input class="modal-input" id="song-title-input" type="text" placeholder="曲名">
+      <input class="modal-input" id="song-credits-input" type="text" placeholder="作詞・作曲メモ（例：作詞：○○ / 作曲：○○）">
+      <textarea class="modal-textarea" id="lyrics-textarea" placeholder="ここに歌詞を貼り付けてください"></textarea>
+      <input type="file" id="json-file-input" accept=".json,application/json" hidden>
+      <div class="modal-actions">
+        <div class="modal-actions-group">
+          <button class="ctrl-btn" id="btn-add-song" type="button">+ 新規曲</button>
+          <button class="ctrl-btn" id="btn-import-json" type="button">JSON読込</button>
+          <button class="ctrl-btn" id="btn-export-json" type="button">JSON書出</button>
+        </div>
+        <div class="modal-actions-group">
+          <button class="ctrl-btn" id="btn-modal-cancel" type="button">キャンセル</button>
+          <button class="ctrl-btn modal-btn-primary" id="btn-modal-apply" type="button">反映する</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script src="./lyrics.js"></script>
+  <script>
+    const STORAGE_KEY_SCALE = "lyrics_viewer_user_scale_v1";
+    const STORAGE_KEY_SONG = "lyrics_viewer_song_id_v1";
+    const STORAGE_KEY_SONGS = "lyrics_viewer_songs_v1";
+    const LYRICS_JSON_URL = "./lyrics.json";
+
+    // フォールバック用（file:// 直接起動などでJSON取得に失敗した場合に使用）
+    const FALLBACK_SONGS = [
+      {
+        id: "jingle-bells",
+        title: "ジングル・ベル",
+        credits: "作詞：宮沢章二　/　作曲：ピアポント作曲",
+        lines: [
+          "はしれそりよ かぜのように",
+          "ゆきのなかを かるくはやく",
+          "わらいごえをゆきにまけば",
+          "あかるいひかりのはなになるよ",
+          "ジングル・ベルジングル・ベル",
+          "すずがなる",
+          "すずのリズムにひかりのわがまう",
+          "ジングル・ベルジングル・ベル",
+          "すずがなる",
+          "もしにはやしにひびきながら",
+          "はしれそりよおかのうえは",
+          "ゆきもしろくかぜもしろく",
+          "うたうこえはとんでゆくよ",
+          "かがやきはじめたほしのそらへ",
+          "ジングル・ベルジングル・ベル",
+          "すずがなる",
+          "すずのリズムにひかりのわがまう",
+          "ジングル・ベルジングル・ベル",
+          "すずがなる",
+          "もしにはやしにひびきながら"
+        ]
+      }
+    ];
+
+    const themes = [
+      { name: "黄", className: "" },
+      { name: "紺", className: "theme-navy" },
+      { name: "白黒", className: "theme-bw" }
+    ];
+
+    // DOM要素の取得
+    const stageEl = document.getElementById("stage");
+    const trackEl = document.getElementById("lyrics-track");
+    const songTitleEl = document.getElementById("song-title");
+    const songSelectEl = document.getElementById("song-select");
+    const counterEl = document.getElementById("line-counter");
+    const headerBar = document.getElementById("header-bar");
+    const footerHint = document.getElementById("footer-hint");
+    const bottomBar = document.getElementById("bottom-bar");
+    const scaleIndicator = document.getElementById("scale-indicator");
+
+    const btnTheme = document.getElementById("btn-theme");
+    const btnReset = document.getElementById("btn-reset");
+    const btnFullscreen = document.getElementById("btn-fullscreen");
+    const btnScaleDown = document.getElementById("btn-scale-down");
+    const btnScaleUp = document.getElementById("btn-scale-up");
+    const btnEditLyrics = document.getElementById("btn-edit-lyrics");
+
+    const editModal = document.getElementById("edit-modal");
+    const songTitleInput = document.getElementById("song-title-input");
+    const songCreditsInput = document.getElementById("song-credits-input");
+    const lyricsTextarea = document.getElementById("lyrics-textarea");
+    const jsonFileInput = document.getElementById("json-file-input");
+    const btnAddSong = document.getElementById("btn-add-song");
+    const btnImportJson = document.getElementById("btn-import-json");
+    const btnExportJson = document.getElementById("btn-export-json");
+    const btnModalCancel = document.getElementById("btn-modal-cancel");
+    const btnModalApply = document.getElementById("btn-modal-apply");
+
+    // 状態管理
+    let songs = [];
+    let currentSongIndex = 0;
+    let lyrics = [];
+    let lineElements = [];
+    let activeIndex = 0;
+    let themeIndex = 0;
+    let idleTimer = null;
+    let userScale = 1;
+
+    try {
+      const savedScale = parseFloat(localStorage.getItem(STORAGE_KEY_SCALE));
+      if (!Number.isNaN(savedScale) && savedScale >= 0.6 && savedScale <= 1.5) {
+        userScale = savedScale;
+      }
+    } catch (e) {
+      // 読み込み不可環境ではデフォルト値を使用
+    }
+
+    function formatSongCredits(song) {
+      if (!song) return "";
+      if (typeof song.credits === "string") return song.credits;
+      const credits = [];
+      if (song.lyricist) credits.push(`作詞：${song.lyricist}`);
+      if (song.composer) credits.push(`作曲：${song.composer}`);
+      return credits.join("　/　");
+    }
+
+    /**
+     * 歌詞行のDOMを生成（先頭にタイトル・作詞・作曲、以降は半角・全角スペースで自動折り返し）
+     */
+    function renderLyrics() {
+      trackEl.innerHTML = "";
+      const currentSong = songs[currentSongIndex];
+      const displayItems = [];
+
+      if (currentSong) {
+        displayItems.push({
+          isTitle: true,
+          title: currentSong.title,
+          creditsText: formatSongCredits(currentSong)
+        });
+      }
+
+      lyrics.forEach((text) => {
+        displayItems.push({ isTitle: false, text });
+      });
+
+      lineElements = displayItems.map((item, idx) => {
+        const el = document.createElement("div");
+        el.className = item.isTitle ? "lyric-line is-title-line" : "lyric-line";
+
+        if (item.isTitle) {
+          el.appendChild(document.createTextNode(item.title));
+          if (item.creditsText) {
+            const creditSpan = document.createElement("span");
+            creditSpan.className = "title-credit";
+            creditSpan.textContent = item.creditsText;
+            el.appendChild(creditSpan);
+          }
+        } else {
+          // スペース（半角・全角）を改行タグに変換（XSS防止のためテキストノードを順に挿入）
+          const parts = item.text.split(/[ \u3000]+/);
+          parts.forEach((part, pIdx) => {
+            el.appendChild(document.createTextNode(part));
+            if (pIdx < parts.length - 1) {
+              el.appendChild(document.createElement("br"));
+            }
+          });
+        }
+
+        el.addEventListener("click", (event) => {
+          event.stopPropagation();
+          setActiveLine(idx);
+          wakeControls();
+        });
+        trackEl.appendChild(el);
+        return el;
+      });
+    }
+
+    /**
+     * アクティブ行＋次の行の合計高さを確認し、16:9ステージの72%を超える場合は自動で縮小調整する
+     */
+    function applyDynamicScale() {
+      const root = document.documentElement;
+      root.style.setProperty("--user-scale", String(userScale));
+      root.style.setProperty("--auto-scale", "1");
+
+      const activeEl = lineElements[activeIndex];
+      if (!activeEl) return;
+
+      const stageHeight = stageEl.clientHeight || window.innerHeight;
+      const nextEl = lineElements[activeIndex + 1];
+      const availableHeight = stageHeight * 0.72;
+
+      // 現在の拡大前（auto-scale = 1）での高さを測定
+      const activeHeight = activeEl.scrollHeight;
+      const nextHeight = nextEl ? nextEl.scrollHeight * 0.8 : 0;
+      const combinedHeight = activeHeight + nextHeight;
+
+      let autoScale = 1;
+      if (combinedHeight > availableHeight && combinedHeight > 0) {
+        autoScale = Math.max(0.45, availableHeight / combinedHeight);
+      }
+
+      root.style.setProperty("--auto-scale", autoScale.toFixed(3));
+    }
+
+    /**
+     * 手動フォントサイズ倍率を更新・保存
+     */
+    function updateUserScale(newScale) {
+      userScale = Math.round(Math.max(0.6, Math.min(1.5, newScale)) * 10) / 10;
+      scaleIndicator.textContent = `${Math.round(userScale * 100)}%`;
+      try {
+        localStorage.setItem(STORAGE_KEY_SCALE, String(userScale));
+      } catch (e) {
+        // 保存不可環境では無視
+      }
+      applyDynamicScale();
+      requestAnimationFrame(scrollToActiveLine);
+    }
+
+    /**
+     * アクティブ行を16:9ステージ内の上端を隠さない位置にスムーズに配置
+     */
+    function scrollToActiveLine() {
+      const activeEl = lineElements[activeIndex];
+      if (!activeEl) return;
+
+      const stageHeight = stageEl.clientHeight || window.innerHeight;
+      const nextEl = lineElements[activeIndex + 1];
+      const anchorRatio = nextEl && activeEl.offsetHeight > stageHeight * 0.28 ? 0.36 : 0.42;
+      const anchorY = stageHeight * anchorRatio;
+      const lineCenterY = activeEl.offsetTop + activeEl.offsetHeight / 2;
+      let translateY = anchorY - lineCenterY;
+
+      // 1行目の上端や長いフレーズの上端がフェードマスクにかからないよう安全余白を確保
+      const minTopMargin = stageHeight * 0.13;
+      const resultingTop = activeEl.offsetTop + translateY;
+      if (resultingTop < minTopMargin) {
+        translateY += (minTopMargin - resultingTop);
+      }
+
+      trackEl.style.transform = `translate3d(0, ${translateY}px, 0)`;
+    }
+
+    /**
+     * アクティブ行を更新し、状態クラスとカウンターを反映
+     */
+    function setActiveLine(index) {
+      if (lyrics.length === 0) return;
+      const clamped = Math.max(0, Math.min(index, lyrics.length - 1));
+      activeIndex = clamped;
+
+      lineElements.forEach((el, idx) => {
+        el.classList.remove("is-active", "is-next", "is-next-2", "is-prev", "is-past");
+        if (idx === activeIndex) {
+          el.classList.add("is-active");
+        } else if (idx === activeIndex + 1) {
+          el.classList.add("is-next");
+        } else if (idx === activeIndex + 2) {
+          el.classList.add("is-next-2");
+        } else if (idx === activeIndex - 1) {
+          el.classList.add("is-prev");
+        } else if (idx < activeIndex - 1) {
+          el.classList.add("is-past");
+        }
+      });
+
+      counterEl.textContent = `${activeIndex + 1} / ${lyrics.length}`;
+      applyDynamicScale();
+      requestAnimationFrame(scrollToActiveLine);
+    }
+
+    /**
+     * アクティブ行を更新し、状態クラスとカウンターを反映
+     */
+    function setActiveLine(index) {
+      const total = lineElements.length;
+      if (total === 0) return;
+      const clamped = Math.max(0, Math.min(index, total - 1));
+      activeIndex = clamped;
+
+      lineElements.forEach((el, idx) => {
+        el.classList.remove("is-active", "is-next", "is-next-2", "is-prev", "is-past");
+        if (idx === activeIndex) {
+          el.classList.add("is-active");
+        } else if (idx === activeIndex + 1) {
+          el.classList.add("is-next");
+        } else if (idx === activeIndex + 2) {
+          el.classList.add("is-next-2");
+        } else if (idx === activeIndex - 1) {
+          el.classList.add("is-prev");
+        } else if (idx < activeIndex - 1) {
+          el.classList.add("is-past");
+        }
+      });
+
+      counterEl.textContent = `${activeIndex + 1} / ${total}`;
+      applyDynamicScale();
+      requestAnimationFrame(scrollToActiveLine);
+    }
+
+    function nextLine() {
+      if (activeIndex < lineElements.length - 1) {
+        setActiveLine(activeIndex + 1);
+      }
+    }
+
+    function prevLine() {
+      if (activeIndex > 0) {
+        setActiveLine(activeIndex - 1);
+      }
+    }
+
+    function resetToStart() {
+      setActiveLine(0);
+    }
+
+    /**
+     * 配色テーマを切り替え
+     */
+    function cycleTheme() {
+      themeIndex = (themeIndex + 1) % themes.length;
+      document.body.className = themes[themeIndex].className;
+      btnTheme.textContent = `配色: ${themes[themeIndex].name}`;
+    }
+
+    /**
+     * 全画面表示の切り替え
+     */
+    function toggleFullscreen() {
+      if (!document.fullscreenElement) {
+        document.documentElement.requestFullscreen().catch(() => {
+          // フルスクリーンが許可されない環境では無視
+        });
+      } else {
+        document.exitFullscreen().catch(() => { });
+      }
+    }
+
+    document.addEventListener("fullscreenchange", () => {
+      btnFullscreen.textContent = document.fullscreenElement ? "解除" : "全画面";
+      // 全画面切替直後の高さ変化に合わせて再計算
+      setTimeout(() => {
+        applyDynamicScale();
+        scrollToActiveLine();
+      }, 120);
+    });
+
+    /**
+     * 操作後しばらく経つとヘッダーとヒントを少し薄くする
+     */
+    function wakeControls() {
+      headerBar.classList.remove("is-idle");
+      footerHint.classList.remove("is-idle");
+      bottomBar.classList.remove("is-idle");
+
+      if (idleTimer) clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        if (!editModal.classList.contains("is-open")) {
+          headerBar.classList.add("is-idle");
+          footerHint.classList.add("is-idle");
+          bottomBar.classList.add("is-idle");
+        }
+      }, 3000);
+    }
+
+    function saveSongsToStorage() {
+      try {
+        localStorage.setItem(STORAGE_KEY_SONGS, JSON.stringify({ songs }));
+      } catch (e) {
+        // 保存不可環境では無視
+      }
+    }
+
+    function openEditModal() {
+      const current = songs[currentSongIndex];
+      songTitleInput.value = current ? current.title : "";
+      songCreditsInput.value = formatSongCredits(current);
+      lyricsTextarea.value = lyrics.join("\n");
+      editModal.classList.add("is-open");
+      wakeControls();
+    }
+
+    function closeEditModal() {
+      editModal.classList.remove("is-open");
+      wakeControls();
+    }
+
+    function applyEditedLyrics() {
+      const rawLines = lyricsTextarea.value
+        .split(/\r?\n/)
+        .map((line) => line.trim())
+        .filter((line) => line.length > 0);
+      if (rawLines.length > 0 && songs[currentSongIndex]) {
+        const newTitle = songTitleInput.value.trim() || songs[currentSongIndex].title;
+        songs[currentSongIndex].title = newTitle;
+        songs[currentSongIndex].credits = songCreditsInput.value.trim();
+        songs[currentSongIndex].lines = rawLines;
+        saveSongsToStorage();
+        renderSongSelect();
+        loadSong(currentSongIndex);
+      }
+      closeEditModal();
+    }
+
+    function addNewSong() {
+      const newSong = {
+        id: `song-${Date.now()}`,
+        title: `新しい曲 ${songs.length + 1}`,
+        credits: "",
+        lines: ["ここに歌詞を入力してください"]
+      };
+      songs.push(newSong);
+      saveSongsToStorage();
+      renderSongSelect();
+      loadSong(songs.length - 1);
+      songTitleInput.value = newSong.title;
+      songCreditsInput.value = "";
+      lyricsTextarea.value = newSong.lines.join("\n");
+      songTitleInput.focus();
+    }
+
+    function exportSongsJson() {
+      const jsonText = JSON.stringify({ songs }, null, 2);
+      const blob = new Blob([jsonText], { type: "application/json" });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = "lyrics.json";
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+    }
+
+    function importSongsJson(file) {
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = () => {
+        try {
+          const data = JSON.parse(String(reader.result));
+          const loaded = Array.isArray(data) ? data : data.songs;
+          const valid = Array.isArray(loaded)
+            ? loaded.filter((s) => s && typeof s.title === "string" && Array.isArray(s.lines) && s.lines.length > 0)
+            : [];
+          if (valid.length === 0) {
+            alert("有効な歌詞データが見つかりませんでした。");
+            return;
+          }
+          songs = valid.map((s, idx) => ({
+            id: typeof s.id === "string" && s.id ? s.id : `song-${Date.now()}-${idx}`,
+            title: s.title,
+            lines: s.lines.map((line) => String(line))
+          }));
+          saveSongsToStorage();
+          renderSongSelect();
+          loadSong(0);
+          closeEditModal();
+        } catch (e) {
+          alert("JSONファイルの読み込みに失敗しました。形式を確認してください。");
+        }
+      };
+      reader.readAsText(file, "UTF-8");
+    }
+
+    // ステージ背景タップ・クリック（左/上＝戻る、右/下＝次へ）
+    stageEl.addEventListener("click", (event) => {
+      const rect = stageEl.getBoundingClientRect();
+      const xRatio = (event.clientX - rect.left) / rect.width;
+      const yRatio = (event.clientY - rect.top) / rect.height;
+
+      if (xRatio < 0.35 || yRatio < 0.32) {
+        prevLine();
+      } else {
+        nextLine();
+      }
+      wakeControls();
+    });
+
+    // ヘッダーボタン
+    btnTheme.addEventListener("click", (event) => {
+      event.stopPropagation();
+      cycleTheme();
+      wakeControls();
+    });
+
+    btnReset.addEventListener("click", (event) => {
+      event.stopPropagation();
+      resetToStart();
+      wakeControls();
+    });
+
+    btnFullscreen.addEventListener("click", (event) => {
+      event.stopPropagation();
+      toggleFullscreen();
+      wakeControls();
+    });
+
+    btnScaleDown.addEventListener("click", (event) => {
+      event.stopPropagation();
+      updateUserScale(userScale - 0.1);
+      wakeControls();
+    });
+
+    btnScaleUp.addEventListener("click", (event) => {
+      event.stopPropagation();
+      updateUserScale(userScale + 0.1);
+      wakeControls();
+    });
+
+    btnEditLyrics.addEventListener("click", (event) => {
+      event.stopPropagation();
+      openEditModal();
+    });
+
+    btnAddSong.addEventListener("click", (event) => {
+      event.stopPropagation();
+      addNewSong();
+    });
+
+    btnExportJson.addEventListener("click", (event) => {
+      event.stopPropagation();
+      exportSongsJson();
+    });
+
+    btnImportJson.addEventListener("click", (event) => {
+      event.stopPropagation();
+      jsonFileInput.value = "";
+      jsonFileInput.click();
+    });
+
+    jsonFileInput.addEventListener("change", (event) => {
+      const file = event.target.files && event.target.files[0];
+      importSongsJson(file);
+    });
+
+    btnModalCancel.addEventListener("click", (event) => {
+      event.stopPropagation();
+      closeEditModal();
+    });
+
+    btnModalApply.addEventListener("click", (event) => {
+      event.stopPropagation();
+      applyEditedLyrics();
+    });
+
+    editModal.addEventListener("click", (event) => {
+      if (event.target === editModal) {
+        closeEditModal();
+      }
+    });
+
+    // キーボード操作（モーダル表示中は無効化）
+    window.addEventListener("keydown", (event) => {
+      if (editModal.classList.contains("is-open")) {
+        if (event.key === "Escape") {
+          closeEditModal();
+        }
+        return;
+      }
+      const key = event.key;
+      if (key === "ArrowDown" || key === "ArrowRight" || key === " " || key === "Enter") {
+        event.preventDefault();
+        nextLine();
+      } else if (key === "ArrowUp" || key === "ArrowLeft") {
+        event.preventDefault();
+        prevLine();
+      } else if (key === "Home") {
+        event.preventDefault();
+        resetToStart();
+      } else if (key === "f" || key === "F") {
+        event.preventDefault();
+        toggleFullscreen();
+      }
+      wakeControls();
+    });
+
+    // 画面リサイズ時に中央位置と自動スケールを再計算
+    window.addEventListener("resize", () => {
+      applyDynamicScale();
+      scrollToActiveLine();
+    });
+
+    // マウス・タッチ操作でコントロールを表示
+    window.addEventListener("mousemove", wakeControls, { passive: true });
+    window.addEventListener("touchstart", wakeControls, { passive: true });
+
+    /**
+     * 曲選択プルダウンを更新
+     */
+    function renderSongSelect() {
+      songSelectEl.innerHTML = "";
+      songs.forEach((song, idx) => {
+        const option = document.createElement("option");
+        option.value = String(idx);
+        option.textContent = song.title;
+        if (idx === currentSongIndex) {
+          option.selected = true;
+        }
+        songSelectEl.appendChild(option);
+      });
+    }
+
+    /**
+     * 指定インデックスの曲を読み込んで表示
+     */
+    function loadSong(index) {
+      if (songs.length === 0) return;
+      const clamped = Math.max(0, Math.min(index, songs.length - 1));
+      currentSongIndex = clamped;
+      const song = songs[clamped];
+      lyrics = [...song.lines];
+      songTitleEl.textContent = song.title;
+      document.title = `${song.title} - スクロール大型歌詞ビューワー`;
+      songSelectEl.value = String(clamped);
+      try {
+        localStorage.setItem(STORAGE_KEY_SONG, song.id);
+      } catch (e) {
+        // 保存不可環境では無視
+      }
+      renderLyrics();
+      setActiveLine(0);
+    }
+
+    /**
+     * localStorage または lyrics.json から楽曲リストを読み込む
+     */
+    async function loadSongsFromJson() {
+      try {
+        const savedJson = localStorage.getItem(STORAGE_KEY_SONGS);
+        if (savedJson) {
+          const parsed = JSON.parse(savedJson);
+          const loaded = Array.isArray(parsed) ? parsed : parsed.songs;
+          if (Array.isArray(loaded) && loaded.length > 0) {
+            songs = loaded.filter(
+              (song) => song && typeof song.title === "string" && Array.isArray(song.lines)
+            );
+          }
+        }
+      } catch (e) {
+        // 読み込み不可環境では無視
+      }
+
+      if (songs.length === 0 && window.LYRICS_DATA) {
+        const loaded = Array.isArray(window.LYRICS_DATA)
+          ? window.LYRICS_DATA
+          : window.LYRICS_DATA.songs;
+        if (Array.isArray(loaded) && loaded.length > 0) {
+          songs = loaded.filter(
+            (song) => song && typeof song.title === "string" && Array.isArray(song.lines)
+          );
+        }
+      }
+
+      if (songs.length === 0) {
+        songs = FALLBACK_SONGS.map((song) => ({ ...song, lines: [...song.lines] }));
+      }
+
+      let initialIndex = 0;
+      try {
+        const savedSongId = localStorage.getItem(STORAGE_KEY_SONG);
+        const foundIndex = songs.findIndex((song) => song.id === savedSongId);
+        if (foundIndex >= 0) {
+          initialIndex = foundIndex;
+        }
+      } catch (e) {
+        // 読み込み不可環境では先頭の曲を使用
+      }
+
+      renderSongSelect();
+      loadSong(initialIndex);
+    }
+
+    // 初期表示
+    scaleIndicator.textContent = `${Math.round(userScale * 100)}%`;
+    songSelectEl.addEventListener("change", (event) => {
+      event.stopPropagation();
+      loadSong(Number(event.target.value));
+      wakeControls();
+    });
+    loadSongsFromJson();
+    wakeControls();
+
+    if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
+    }
+  </script>
+</body>
+
+</html>
