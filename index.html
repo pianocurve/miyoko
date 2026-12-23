@@ -187,6 +187,16 @@
     }
 
     /* スクロール表示ステージ */
+    .key-capture-input {
+      position: fixed;
+      left: -9999px;
+      top: 0;
+      width: 1px;
+      height: 1px;
+      opacity: 0;
+      pointer-events: none;
+    }
+
     .stage {
       position: relative;
       width: 100%;
@@ -496,6 +506,9 @@
       </div>
     </header>
 
+    <!-- iPadOS向けキー入力受け取り用（ソフトキーボードを出さないよう inputmode="none"） -->
+    <input type="text" id="key-capture-input" class="key-capture-input" inputmode="none" readonly aria-hidden="true">
+
     <!-- スクロールステージ -->
     <main class="stage" id="stage" tabindex="0" aria-label="歌詞スクロール表示エリア">
       <div class="lyrics-track" id="lyrics-track"></div>
@@ -572,6 +585,7 @@
 
     // DOM要素の取得
     const stageEl = document.getElementById("stage");
+    const keyCaptureInput = document.getElementById("key-capture-input");
     const trackEl = document.getElementById("lyrics-track");
     const songTitleEl = document.getElementById("song-title");
     const songSelectEl = document.getElementById("song-select");
@@ -838,14 +852,14 @@
       if (!isFullscreen) {
         const req = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
         if (req) {
-          Promise.resolve(req.call(docEl)).catch(() => {});
+          Promise.resolve(req.call(docEl)).catch(() => { });
         } else {
           alert("このブラウザでは全画面APIに対応していません。\nSafariの共有メニューから「ホーム画面に追加」すると全画面で表示できます。");
         }
       } else {
         const exit = document.exitFullscreen || document.webkitExitFullscreen;
         if (exit) {
-          Promise.resolve(exit.call(document)).catch(() => {});
+          Promise.resolve(exit.call(document)).catch(() => { });
         }
       }
     }
@@ -996,7 +1010,7 @@
       } else {
         nextLine();
       }
-      stageEl.focus({ preventScroll: true });
+      keyCaptureInput.focus({ preventScroll: true });
       wakeControls();
     });
 
@@ -1206,11 +1220,11 @@
       wakeControls();
     });
     loadSongsFromJson();
-    stageEl.focus({ preventScroll: true });
+    keyCaptureInput.focus({ preventScroll: true });
     wakeControls();
 
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-      navigator.serviceWorker.register("./sw.js").catch(() => {});
+      navigator.serviceWorker.register("./sw.js").catch(() => { });
     }
   </script>
 </body>
