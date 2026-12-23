@@ -852,14 +852,14 @@
       if (!isFullscreen) {
         const req = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
         if (req) {
-          Promise.resolve(req.call(docEl)).catch(() => { });
+          Promise.resolve(req.call(docEl)).catch(() => {});
         } else {
           alert("このブラウザでは全画面APIに対応していません。\nSafariの共有メニューから「ホーム画面に追加」すると全画面で表示できます。");
         }
       } else {
         const exit = document.exitFullscreen || document.webkitExitFullscreen;
         if (exit) {
-          Promise.resolve(exit.call(document)).catch(() => { });
+          Promise.resolve(exit.call(document)).catch(() => {});
         }
       }
     }
@@ -1224,7 +1224,7 @@
     wakeControls();
 
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
-      navigator.serviceWorker.register("./sw.js").catch(() => { });
+      navigator.serviceWorker.register("./sw.js").catch(() => {});
     }
   </script>
 </body>
