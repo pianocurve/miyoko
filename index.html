@@ -525,7 +525,7 @@
       <input class="modal-input" id="song-title-input" type="text" placeholder="曲名">
       <input class="modal-input" id="song-credits-input" type="text" placeholder="作詞・作曲メモ（例：作詞：○○ / 作曲：○○）">
       <textarea class="modal-textarea" id="lyrics-textarea" placeholder="ここに歌詞を貼り付けてください"></textarea>
-      <input type="file" id="json-file-input" accept=".json,application/json" hidden>
+      <input type="file" id="json-file-input" accept=".json,.js,application/json,text/javascript" hidden>
       <div class="modal-actions">
         <div class="modal-actions-group">
           <button class="ctrl-btn" id="btn-add-song" type="button">+ 新規曲</button>
@@ -941,7 +941,11 @@
       const reader = new FileReader();
       reader.onload = () => {
         try {
-          const data = JSON.parse(String(reader.result));
+          let raw = String(reader.result).trim();
+          if (raw.startsWith("window.LYRICS_DATA")) {
+            raw = raw.replace(/^window\.LYRICS_DATA\s*=\s*/, "").replace(/;\s*$/, "");
+          }
+          const data = JSON.parse(raw);
           const loaded = Array.isArray(data) ? data : data.songs;
           const valid = Array.isArray(loaded)
             ? loaded.filter((s) => s && typeof s.title === "string" && Array.isArray(s.lines) && s.lines.length > 0)
