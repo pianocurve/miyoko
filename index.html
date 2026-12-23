@@ -587,7 +587,7 @@
   <div class="modal-backdrop" id="edit-modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
     <div class="modal-panel">
       <h2 class="modal-title" id="modal-title">歌詞編集</h2>
-      <p class="modal-note">1行ごとに画面が切り替わります。行内の半角・全角スペースはそのまま折り返し（改行）位置になります。</p>
+      <p class="modal-note">1行ごとに画面が切り替わります。</p>
       <input class="modal-input" id="song-title-input" type="text" placeholder="曲名">
       <input class="modal-input" id="song-credits-input" type="text" placeholder="作詞・作曲メモ（例：作詞：○○ / 作曲：○○）">
       <textarea class="modal-textarea" id="lyrics-textarea" placeholder="ここに歌詞を貼り付けてください"></textarea>
@@ -595,8 +595,8 @@
       <div class="modal-actions">
         <div class="modal-actions-group">
           <button class="ctrl-btn" id="btn-add-song" type="button">+ 新規曲</button>
-          <button class="ctrl-btn" id="btn-import-json" type="button">JSON読込</button>
-          <button class="ctrl-btn" id="btn-export-json" type="button">JSON書出</button>
+          <button class="ctrl-btn" id="btn-import-json" type="button">歌詞読込</button>
+          <button class="ctrl-btn" id="btn-export-json" type="button">歌詞書出</button>
         </div>
         <div class="modal-actions-group">
           <button class="ctrl-btn" id="btn-modal-cancel" type="button">キャンセル</button>
@@ -1075,7 +1075,7 @@
           loadSong(0);
           closeEditModal();
         } catch (e) {
-          alert("JSONファイルの読み込みに失敗しました。形式を確認してください。");
+          alert("歌詞ファイルの読み込みに失敗しました。形式を確認してください。");
         }
       };
       reader.readAsText(file, "UTF-8");
