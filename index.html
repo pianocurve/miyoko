@@ -193,6 +193,7 @@
       height: 100%;
       overflow: hidden;
       cursor: pointer;
+      outline: none;
     }
 
     /* 歌詞リスト本体（transformで滑らかに上下移動） */
@@ -496,7 +497,7 @@
     </header>
 
     <!-- スクロールステージ -->
-    <main class="stage" id="stage" aria-label="歌詞スクロール表示エリア">
+    <main class="stage" id="stage" tabindex="0" aria-label="歌詞スクロール表示エリア">
       <div class="lyrics-track" id="lyrics-track"></div>
     </main>
 
@@ -995,6 +996,7 @@
       } else {
         nextLine();
       }
+      stageEl.focus({ preventScroll: true });
       wakeControls();
     });
 
@@ -1204,6 +1206,7 @@
       wakeControls();
     });
     loadSongsFromJson();
+    stageEl.focus({ preventScroll: true });
     wakeControls();
 
     if ("serviceWorker" in navigator && location.protocol.startsWith("http")) {
