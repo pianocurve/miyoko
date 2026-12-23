@@ -258,7 +258,7 @@
       z-index: 5;
     }
 
-    /* 各歌詞行（サイズ変化によるガタつきを防ぐため等倍固定し、色と明るさで強調） */
+    /* 各歌詞行（折り返しは固定しつつ、控えめな拡大率と色・明るさで強調） */
     .lyric-line {
       width: 100%;
       max-width: 89cqw;
@@ -268,41 +268,47 @@
       line-height: 1.3;
       letter-spacing: 0.04em;
       color: var(--inactive-color);
-      opacity: 0.28;
+      opacity: 0;
+      pointer-events: none;
+      transform: scale(0.84);
+      transform-origin: left center;
       transition:
+        transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
         opacity 0.3s ease,
         color 0.25s ease;
       cursor: pointer;
     }
 
-    /* 現在のアクティブ行 - 色と明るさでくっきり表示 */
+    /* 現在のアクティブ行 - 色・明るさ・控えめなサイズ差でくっきり表示 */
     .lyric-line.is-active {
       color: var(--active-color);
       opacity: 1;
+      pointer-events: auto;
+      transform: scale(1);
     }
 
     /* すぐ次の行（先読みしやすいように白系でくっきり表示） */
     .lyric-line.is-next {
       color: var(--next-color);
       opacity: 0.88;
+      pointer-events: auto;
+      transform: scale(0.88);
     }
 
     /* 1つ前の行（控えめに表示） */
     .lyric-line.is-prev {
       color: var(--prev-color);
       opacity: 0.38;
+      pointer-events: auto;
+      transform: scale(0.84);
     }
 
-    /* 2つ先の行（控えめに先読み） */
-    .lyric-line.is-next-2 {
-      color: var(--next-2-color);
-      opacity: 0.45;
-    }
-
-    /* すでに歌い終わった行（2つ以上前） */
+    /* 2つ先の行・2つ以上前の行は非表示 */
+    .lyric-line.is-next-2,
     .lyric-line.is-past {
-      color: var(--inactive-color);
-      opacity: 0.22;
+      opacity: 0;
+      pointer-events: none;
+      transform: scale(0.82);
     }
 
     /* 曲タイトル・作詞作曲表示用の先頭行 */
@@ -788,14 +794,15 @@
     }
 
     /**
-     * アクティブ行の上端を常に一定の基準位置（上から20%）に揃えてスムーズにスクロール
+     * アクティブ行の上端を一定の基準位置（上から30%）に揃えてスムーズにスクロール
+     * （1つ前の歌詞も上に少し見えるように余白を確保）
      */
     function scrollToActiveLine(immediate = false) {
       const activeEl = lineElements[activeIndex];
       if (!activeEl) return;
 
       const stageHeight = stageEl.clientHeight || window.innerHeight;
-      const topAnchorY = stageHeight * 0.20;
+      const topAnchorY = stageHeight * 0.30;
       const translateY = topAnchorY - activeEl.offsetTop;
 
       if (immediate) {
