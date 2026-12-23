@@ -1078,10 +1078,10 @@
         return;
       }
       const key = event.key;
-      if (key === "ArrowDown" || key === "ArrowRight" || key === " " || key === "Enter") {
+      if (key === "ArrowDown" || key === "ArrowRight" || key === "PageDown" || key === " " || key === "Enter") {
         event.preventDefault();
         nextLine();
-      } else if (key === "ArrowUp" || key === "ArrowLeft") {
+      } else if (key === "ArrowUp" || key === "ArrowLeft" || key === "PageUp") {
         event.preventDefault();
         prevLine();
       } else if (key === "Home") {
