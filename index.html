@@ -270,7 +270,7 @@
       color: var(--inactive-color);
       opacity: 0;
       pointer-events: none;
-      transform: scale(0.84);
+      transform: scale(0.76);
       transform-origin: left center;
       transition:
         transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
@@ -279,12 +279,12 @@
       cursor: pointer;
     }
 
-    /* 現在のアクティブ行 - 色・明るさ・控えめなサイズ差でくっきり表示 */
+    /* 現在のアクティブ行 - 色・明るさ・サイズ差でくっきり強調 */
     .lyric-line.is-active {
       color: var(--active-color);
       opacity: 1;
       pointer-events: auto;
-      transform: scale(1);
+      transform: scale(1.04);
     }
 
     /* すぐ次の行（先読みしやすいように白系でくっきり表示） */
@@ -300,7 +300,7 @@
       color: var(--prev-color);
       opacity: 0.38;
       pointer-events: auto;
-      transform: scale(0.84);
+      transform: scale(0.76);
     }
 
     /* 2つ先の行・2つ以上前の行は非表示 */
@@ -725,8 +725,8 @@
             el.appendChild(creditSpan);
           }
         } else {
-          // スペース（半角・全角）を改行タグに変換（XSS防止のためテキストノードを順に挿入）
-          const parts = item.text.split(/[ \u3000]+/);
+          // 改行文字(\n)のみ改行タグに変換し、半角・全角スペースはそのまま表示
+          const parts = item.text.split(/\r?\n/);
           parts.forEach((part, pIdx) => {
             el.appendChild(document.createTextNode(part));
             if (pIdx < parts.length - 1) {
