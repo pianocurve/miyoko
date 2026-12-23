@@ -38,8 +38,8 @@
     }
 
     body.theme-bw {
-      --bg-color: #000000;
-      --bg-rgb: 0, 0, 0;
+      --bg-color: #111111;
+      --bg-rgb: 17, 17, 17;
       --active-color: #FFFFFF;
       --next-color: #F5F5F0;
       --prev-color: #E0E0E0;
@@ -57,8 +57,8 @@
     }
 
     body.theme-bw {
-      --bg-color: #000000;
-      --bg-rgb: 0, 0, 0;
+      --bg-color: #111111;
+      --bg-rgb: 17, 17, 17;
       --active-color: #FFFFFF;
       --inactive-color: #B0B0B0;
       --sub-color: #777777;
@@ -76,7 +76,7 @@
       width: 100%;
       height: 100%;
       overflow: hidden;
-      background-color: #000000;
+      background-color: var(--bg-color);
       color: var(--active-color);
       font-family: "Hiragino Kaku Gothic ProN", "Yu Gothic", "Noto Sans JP", "Meiryo", sans-serif;
       display: flex;
@@ -248,7 +248,7 @@
       left: 0;
       right: 0;
       top: 0;
-      padding: 0 5.5cqw;
+      padding: 0 2.7cqw;
       display: flex;
       flex-direction: column;
       align-items: flex-start;
@@ -258,19 +258,20 @@
       z-index: 5;
     }
 
-    /* 各歌詞行（折り返しは固定しつつ、控えめな拡大率と色・明るさで強調） */
+    /* 各歌詞行（ベース文字サイズは曲内で統一し、状態ごとの拡大率と色・明るさで強調） */
     .lyric-line {
-      width: 100%;
-      max-width: 89cqw;
+      width: max-content;
+      max-width: none;
+      white-space: nowrap;
       padding: 0.35em 0;
-      font-size: calc(min(8.2cqw, 13.5cqh) * var(--user-scale) * var(--auto-scale));
+      font-size: calc(min(6.8cqw, 13.5cqh) * var(--user-scale) * var(--auto-scale));
       font-weight: 800;
       line-height: 1.3;
       letter-spacing: 0.04em;
       color: var(--inactive-color);
       opacity: 0;
       pointer-events: none;
-      transform: scale(0.76);
+      transform: scale(var(--scale-prev, 0.76));
       transform-origin: left center;
       transition:
         transform 0.35s cubic-bezier(0.22, 1, 0.36, 1),
@@ -284,7 +285,7 @@
       color: var(--active-color);
       opacity: 1;
       pointer-events: auto;
-      transform: scale(1.14);
+      transform: scale(var(--scale-active, 1.14));
     }
 
     /* すぐ次の行（先読みしやすいようにやや控えめな白系で表示） */
@@ -292,7 +293,7 @@
       color: var(--next-color);
       opacity: 0.70;
       pointer-events: auto;
-      transform: scale(0.79);
+      transform: scale(var(--scale-next, 0.79));
     }
 
     /* 1つ前の行（控えめに表示） */
@@ -300,7 +301,7 @@
       color: var(--prev-color);
       opacity: 0.38;
       pointer-events: auto;
-      transform: scale(0.76);
+      transform: scale(var(--scale-prev, 0.76));
     }
 
     /* 2つ先の行・2つ以上前の行は非表示 */
@@ -308,12 +309,14 @@
     .lyric-line.is-past {
       opacity: 0;
       pointer-events: none;
-      transform: scale(0.82);
+      transform: scale(var(--scale-prev, 0.76));
     }
 
     /* 曲タイトル・作詞作曲表示用の先頭行 */
     .lyric-line.is-title-line .title-credit {
       display: block;
+      max-width: 82cqw;
+      white-space: normal;
       margin-top: 0.35em;
       font-size: 0.45em;
       font-weight: 600;
@@ -693,7 +696,7 @@
     }
 
     /**
-     * 歌詞行のDOMを生成（先頭にタイトル・作詞・作曲、以降は半角・全角スペースで自動折り返し）
+     * 歌詞行のDOMを生成（先頭にタイトル・作詞・作曲、末尾に終了表示を自動追加）
      */
     function renderLyrics() {
       trackEl.innerHTML = "";
@@ -712,9 +715,17 @@
         displayItems.push({ isTitle: false, text });
       });
 
+      if (lyrics.length > 0) {
+        displayItems.push({ isTitle: false, isEnd: true, text: "♪ おわり ♪" });
+      }
+
       lineElements = displayItems.map((item, idx) => {
         const el = document.createElement("div");
-        el.className = item.isTitle ? "lyric-line is-title-line" : "lyric-line";
+        el.className = item.isTitle
+          ? "lyric-line is-title-line"
+          : item.isEnd
+            ? "lyric-line is-end-line"
+            : "lyric-line";
 
         if (item.isTitle) {
           el.appendChild(document.createTextNode(item.title));
@@ -747,8 +758,9 @@
     }
 
     /**
-     * 曲全体を通して最も高さを使う隣接2行ペアを基準に、曲単位で固定の自動縮小率を計算する
-     * （行を送るたびに文字サイズや折り返し位置が変わってガタつくのを防ぐ）
+     * 曲全体の基本サイズ（--auto-scale）は高さ基準で統一し、
+     * 横幅からはみ出す長い行は「その状態（active/next/prev）の拡大率で画面幅を超えるときだけ」上限を抑える
+     * （長い行が next や prev にいるときに不必要に小さく見えるのを防ぐ）
      */
     function applyDynamicScale() {
       const root = document.documentElement;
@@ -757,9 +769,11 @@
 
       if (lineElements.length === 0) return;
 
+      const stageWidth = stageEl.clientWidth || window.innerWidth;
       const stageHeight = stageEl.clientHeight || window.innerHeight;
-      const availableHeight = stageHeight * 0.68;
 
+      // 1. 高さチェック：隣接2行ペアがステージ高さの68%に収まるようにベースサイズを確定
+      const availableHeight = stageHeight * 0.68;
       let maxCombinedHeight = 0;
       for (let i = 0; i < lineElements.length; i++) {
         const curH = lineElements[i].offsetHeight;
@@ -770,12 +784,25 @@
         }
       }
 
-      let autoScale = 1;
+      let heightScale = 1;
       if (maxCombinedHeight > availableHeight && maxCombinedHeight > 0) {
-        autoScale = Math.max(0.45, availableHeight / maxCombinedHeight);
+        heightScale = availableHeight / maxCombinedHeight;
       }
 
+      const autoScale = Math.max(0.45, Math.min(1, heightScale));
       root.style.setProperty("--auto-scale", autoScale.toFixed(3));
+
+      // 2. 各行の横幅チェック：各状態（active: 1.14 / next: 0.79 / prev: 0.76）ごとに、
+      //    画面幅(94%)を超える場合のみその状態の倍率を画面幅上限(fitScale)に抑える
+      const availableWidth = stageWidth * 0.94;
+      lineElements.forEach((el) => {
+        const baseWidth = el.offsetWidth;
+        const fitScale = baseWidth > 0 ? Math.max(0.35, availableWidth / baseWidth) : 99;
+
+        el.style.setProperty("--scale-active", Math.min(1.14, fitScale).toFixed(3));
+        el.style.setProperty("--scale-next", Math.min(0.79, fitScale).toFixed(3));
+        el.style.setProperty("--scale-prev", Math.min(0.76, fitScale).toFixed(3));
+      });
     }
 
     /**
@@ -794,15 +821,14 @@
     }
 
     /**
-     * アクティブ行の上端を一定の基準位置（上から30%）に揃えてスムーズにスクロール
-     * （1つ前の歌詞も上に少し見えるように余白を確保）
+     * アクティブ行の上端を一定の基準位置（上から38%＝上下中央よりわずかに上）に揃えてスムーズにスクロール
      */
     function scrollToActiveLine(immediate = false) {
       const activeEl = lineElements[activeIndex];
       if (!activeEl) return;
 
       const stageHeight = stageEl.clientHeight || window.innerHeight;
-      const topAnchorY = stageHeight * 0.30;
+      const topAnchorY = stageHeight * 0.38;
       const translateY = topAnchorY - activeEl.offsetTop;
 
       if (immediate) {

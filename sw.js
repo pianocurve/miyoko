@@ -1,4 +1,4 @@
-const CACHE_NAME = "lyrics-viewer-v4";
+const CACHE_NAME = "lyrics-viewer-v8";
 const ASSETS = ["./", "./index.html", "./lyrics.js", "./manifest.json"];
 
 self.addEventListener("install", (event) => {
