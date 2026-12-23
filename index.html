@@ -827,26 +827,38 @@
     }
 
     /**
-     * 全画面表示の切り替え
+     * 全画面表示の切り替え（Safari/iPadOS向けwebkitプレフィックス対応）
      */
     function toggleFullscreen() {
-      if (!document.fullscreenElement) {
-        document.documentElement.requestFullscreen().catch(() => {
-          // フルスクリーンが許可されない環境では無視
-        });
+      const docEl = document.documentElement;
+      const isFullscreen = document.fullscreenElement || document.webkitFullscreenElement;
+      if (!isFullscreen) {
+        const req = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
+        if (req) {
+          Promise.resolve(req.call(docEl)).catch(() => {});
+        } else {
+          alert("このブラウザでは全画面APIに対応していません。\nSafariの共有メニューから「ホーム画面に追加」すると全画面で表示できます。");
+        }
       } else {
-        document.exitFullscreen().catch(() => { });
+        const exit = document.exitFullscreen || document.webkitExitFullscreen;
+        if (exit) {
+          Promise.resolve(exit.call(document)).catch(() => {});
+        }
       }
     }
 
-    document.addEventListener("fullscreenchange", () => {
-      btnFullscreen.textContent = document.fullscreenElement ? "解除" : "全画面";
+    function handleFullscreenChange() {
+      const isFullscreen = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+      btnFullscreen.textContent = isFullscreen ? "解除" : "全画面";
       // 全画面切替直後の高さ変化に合わせて再計算
       setTimeout(() => {
         applyDynamicScale();
         scrollToActiveLine();
       }, 120);
-    });
+    }
+
+    document.addEventListener("fullscreenchange", handleFullscreenChange);
+    document.addEventListener("webkitfullscreenchange", handleFullscreenChange);
 
     /**
      * 操作後しばらく経つとヘッダーとヒントを少し薄くする
