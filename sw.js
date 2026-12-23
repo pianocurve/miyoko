@@ -1,4 +1,4 @@
-const CACHE_NAME = "lyrics-viewer-v1";
+const CACHE_NAME = "lyrics-viewer-v2";
 const ASSETS = ["./", "./index.html", "./lyrics.js", "./manifest.json"];
 
 self.addEventListener("install", (event) => {
@@ -19,6 +19,14 @@ self.addEventListener("activate", (event) => {
 
 self.addEventListener("fetch", (event) => {
   event.respondWith(
-    caches.match(event.request).then((cached) => cached || fetch(event.request))
+    fetch(event.request)
+      .then((response) => {
+        if (response && response.ok && event.request.method === "GET") {
+          const clone = response.clone();
+          caches.open(CACHE_NAME).then((cache) => cache.put(event.request, clone));
+        }
+        return response;
+      })
+      .catch(() => caches.match(event.request))
   );
 });

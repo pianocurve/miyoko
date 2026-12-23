@@ -539,7 +539,9 @@
     </div>
   </div>
 
-  <script src="./lyrics.js"></script>
+  <script>
+    document.write('<script src="./lyrics.js?v=' + Date.now() + '"><\/script>');
+  </script>
   <script>
     const STORAGE_KEY_SCALE = "lyrics_viewer_user_scale_v1";
     const STORAGE_KEY_SONG = "lyrics_viewer_song_id_v1";
