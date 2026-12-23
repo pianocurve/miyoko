@@ -254,11 +254,11 @@
       align-items: flex-start;
       text-align: left;
       will-change: transform;
-      transition: transform 0.55s cubic-bezier(0.22, 1, 0.36, 1);
+      transition: transform 0.38s cubic-bezier(0.22, 1, 0.36, 1);
       z-index: 5;
     }
 
-    /* 各歌詞行（16:9フレームに合わせて最大限大きく表示） */
+    /* 各歌詞行（サイズ変化によるガタつきを防ぐため等倍固定し、色と明るさで強調） */
     .lyric-line {
       width: 100%;
       max-width: 89cqw;
@@ -268,49 +268,41 @@
       line-height: 1.3;
       letter-spacing: 0.04em;
       color: var(--inactive-color);
-      opacity: 0.35;
-      transform: scale(0.62);
-      transform-origin: left center;
+      opacity: 0.28;
       transition:
-        transform 0.55s cubic-bezier(0.22, 1, 0.36, 1),
-        opacity 0.45s ease,
-        color 0.35s ease;
+        opacity 0.3s ease,
+        color 0.25s ease;
       cursor: pointer;
     }
 
-    /* 現在のアクティブ行（中央42%付近） - 大きくくっきり表示 */
+    /* 現在のアクティブ行 - 色と明るさでくっきり表示 */
     .lyric-line.is-active {
       color: var(--active-color);
       opacity: 1;
-      transform: scale(1);
     }
 
-    /* すぐ次の行（先読みしやすいように白系でくっきり大きく表示） */
+    /* すぐ次の行（先読みしやすいように白系でくっきり表示） */
     .lyric-line.is-next {
       color: var(--next-color);
-      opacity: 0.92;
-      transform: scale(0.8);
+      opacity: 0.88;
     }
 
-    /* 1つ前の行（今歌ったばかりの内容が分かるように明るめのオフホワイトで表示） */
+    /* 1つ前の行（控えめに表示） */
     .lyric-line.is-prev {
       color: var(--prev-color);
-      opacity: 0.7;
-      transform: scale(0.72);
+      opacity: 0.38;
     }
 
     /* 2つ先の行（控えめに先読み） */
     .lyric-line.is-next-2 {
       color: var(--next-2-color);
-      opacity: 0.55;
-      transform: scale(0.65);
+      opacity: 0.45;
     }
 
     /* すでに歌い終わった行（2つ以上前） */
     .lyric-line.is-past {
       color: var(--inactive-color);
-      opacity: 0.35;
-      transform: scale(0.6);
+      opacity: 0.22;
     }
 
     /* 曲タイトル・作詞作曲表示用の先頭行 */
@@ -749,28 +741,32 @@
     }
 
     /**
-     * アクティブ行＋次の行の合計高さを確認し、16:9ステージの72%を超える場合は自動で縮小調整する
+     * 曲全体を通して最も高さを使う隣接2行ペアを基準に、曲単位で固定の自動縮小率を計算する
+     * （行を送るたびに文字サイズや折り返し位置が変わってガタつくのを防ぐ）
      */
     function applyDynamicScale() {
       const root = document.documentElement;
       root.style.setProperty("--user-scale", String(userScale));
       root.style.setProperty("--auto-scale", "1");
 
-      const activeEl = lineElements[activeIndex];
-      if (!activeEl) return;
+      if (lineElements.length === 0) return;
 
       const stageHeight = stageEl.clientHeight || window.innerHeight;
-      const nextEl = lineElements[activeIndex + 1];
-      const availableHeight = stageHeight * 0.72;
+      const availableHeight = stageHeight * 0.68;
 
-      // 現在の拡大前（auto-scale = 1）での高さを測定
-      const activeHeight = activeEl.scrollHeight;
-      const nextHeight = nextEl ? nextEl.scrollHeight * 0.8 : 0;
-      const combinedHeight = activeHeight + nextHeight;
+      let maxCombinedHeight = 0;
+      for (let i = 0; i < lineElements.length; i++) {
+        const curH = lineElements[i].offsetHeight;
+        const nextH = lineElements[i + 1] ? lineElements[i + 1].offsetHeight : 0;
+        const combined = curH + nextH;
+        if (combined > maxCombinedHeight) {
+          maxCombinedHeight = combined;
+        }
+      }
 
       let autoScale = 1;
-      if (combinedHeight > availableHeight && combinedHeight > 0) {
-        autoScale = Math.max(0.45, availableHeight / combinedHeight);
+      if (maxCombinedHeight > availableHeight && maxCombinedHeight > 0) {
+        autoScale = Math.max(0.45, availableHeight / maxCombinedHeight);
       }
 
       root.style.setProperty("--auto-scale", autoScale.toFixed(3));
@@ -788,37 +784,35 @@
         // 保存不可環境では無視
       }
       applyDynamicScale();
-      requestAnimationFrame(scrollToActiveLine);
+      requestAnimationFrame(() => scrollToActiveLine(true));
     }
 
     /**
-     * アクティブ行を16:9ステージ内の上端を隠さない位置にスムーズに配置
+     * アクティブ行の上端を常に一定の基準位置（上から20%）に揃えてスムーズにスクロール
      */
-    function scrollToActiveLine() {
+    function scrollToActiveLine(immediate = false) {
       const activeEl = lineElements[activeIndex];
       if (!activeEl) return;
 
       const stageHeight = stageEl.clientHeight || window.innerHeight;
-      const nextEl = lineElements[activeIndex + 1];
-      const anchorRatio = nextEl && activeEl.offsetHeight > stageHeight * 0.28 ? 0.36 : 0.42;
-      const anchorY = stageHeight * anchorRatio;
-      const lineCenterY = activeEl.offsetTop + activeEl.offsetHeight / 2;
-      let translateY = anchorY - lineCenterY;
+      const topAnchorY = stageHeight * 0.20;
+      const translateY = topAnchorY - activeEl.offsetTop;
 
-      // 1行目の上端や長いフレーズの上端がフェードマスクにかからないよう安全余白を確保
-      const minTopMargin = stageHeight * 0.13;
-      const resultingTop = activeEl.offsetTop + translateY;
-      if (resultingTop < minTopMargin) {
-        translateY += (minTopMargin - resultingTop);
+      if (immediate) {
+        trackEl.style.transition = "none";
+        trackEl.style.transform = `translate3d(0, ${translateY}px, 0)`;
+        // 強制リフロー後にトランジションを復帰
+        void trackEl.offsetHeight;
+        trackEl.style.transition = "";
+      } else {
+        trackEl.style.transform = `translate3d(0, ${translateY}px, 0)`;
       }
-
-      trackEl.style.transform = `translate3d(0, ${translateY}px, 0)`;
     }
 
     /**
-     * アクティブ行を更新し、状態クラスとカウンターを反映
+     * アクティブ行を更新し、状態クラスとカウンターを反映（曲途中のサイズ再計算は行わない）
      */
-    function setActiveLine(index) {
+    function setActiveLine(index, immediate = false) {
       const total = lineElements.length;
       if (total === 0) return;
       const clamped = Math.max(0, Math.min(index, total - 1));
@@ -840,8 +834,11 @@
       });
 
       counterEl.textContent = `${activeIndex + 1} / ${total}`;
-      applyDynamicScale();
-      requestAnimationFrame(scrollToActiveLine);
+      if (immediate) {
+        scrollToActiveLine(true);
+      } else {
+        requestAnimationFrame(() => scrollToActiveLine(false));
+      }
     }
 
     function nextLine() {
@@ -866,6 +863,9 @@
     function cycleTheme() {
       themeIndex = (themeIndex + 1) % themes.length;
       document.body.className = themes[themeIndex].className;
+      if (isCleanFullscreen) {
+        document.body.classList.add("is-clean-fullscreen");
+      }
       btnTheme.textContent = `配色: ${themes[themeIndex].name}`;
     }
 
@@ -881,7 +881,7 @@
       btnFullscreen.textContent = enabled ? "解除" : "全画面";
       setTimeout(() => {
         applyDynamicScale();
-        scrollToActiveLine();
+        scrollToActiveLine(true);
       }, 120);
     }
 
@@ -1278,7 +1278,7 @@
     // 画面リサイズ時に中央位置と自動スケールを再計算
     window.addEventListener("resize", () => {
       applyDynamicScale();
-      scrollToActiveLine();
+      scrollToActiveLine(true);
     });
 
     // マウス・タッチ操作でコントロールを表示
@@ -1319,7 +1319,8 @@
         // 保存不可環境では無視
       }
       renderLyrics();
-      setActiveLine(0);
+      applyDynamicScale();
+      setActiveLine(0, true);
     }
 
     /**
