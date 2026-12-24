@@ -494,6 +494,42 @@
       opacity: 0.82;
     }
 
+    /* --- 6. 2行くっきり＋帯強調：現在行と次行の2行に絞り、現在行を背景帯＋左ラインで強調 --- */
+    body[data-view-mode="duo-spotlight"] .lyric-line {
+      padding: 0.42em 0.55em 0.42em 0.65em;
+      margin-left: -0.65em;
+      border-radius: 0.28em;
+      border-left: 0.14em solid transparent;
+      background-color: transparent;
+    }
+
+    body[data-view-mode="duo-spotlight"] .lyric-line.is-active {
+      color: var(--active-color);
+      opacity: 1;
+      border-left-color: var(--active-color);
+      background-color: rgba(255, 255, 255, 0.08);
+      transform: scale(var(--scale-active, 1.16));
+    }
+
+    body[data-view-mode="duo-spotlight"] .lyric-line.is-next {
+      color: var(--next-color);
+      opacity: 0.80;
+      transform: scale(var(--scale-next, 0.90));
+    }
+
+    body[data-view-mode="duo-spotlight"] .lyric-line.is-prev,
+    body[data-view-mode="duo-spotlight"] .lyric-line.is-prev-2,
+    body[data-view-mode="duo-spotlight"] .lyric-line.is-next-2,
+    body[data-view-mode="duo-spotlight"] .lyric-line.is-next-3,
+    body[data-view-mode="duo-spotlight"] .lyric-line.is-past {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    body[data-view-mode="duo-spotlight"]:not(.hide-chords) .lyric-line.is-next .chord-layer {
+      opacity: 0.82;
+    }
+
     /* 和音コードオーバーレイ（歌詞のレイアウト・サイズ計算・テキストには一切影響しない） */
     .chord-layer {
       position: absolute;
@@ -791,6 +827,7 @@
           <option value="center">表示: 中央揃え</option>
           <option value="spotlight">表示: カード帯強調</option>
           <option value="duo">表示: 2行くっきり</option>
+          <option value="duo-spotlight">表示: 2行くっきり＋帯</option>
         </select>
         <div class="line-counter" id="line-counter">1 / 20</div>
         <button class="ctrl-btn" id="btn-pedal" type="button" aria-label="ペダル入力を有効化">ペダル: タップ</button>
@@ -884,7 +921,8 @@
       { id: "apple", label: "Apple Music風", anchorY: 0.32, scaleUniform: 1.0 },
       { id: "center", label: "中央揃え", anchorY: 0.38, scaleActive: 1.08, scaleNext: 0.80, scalePrev: 0.76, scaleFar: 0.72 },
       { id: "spotlight", label: "カード帯強調", anchorY: 0.34, scaleUniform: 1.0 },
-      { id: "duo", label: "2行くっきり", anchorY: 0.30, scaleActive: 1.16, scaleNext: 0.90, scalePrev: 0.76, scaleFar: 0.72 }
+      { id: "duo", label: "2行くっきり", anchorY: 0.30, scaleActive: 1.16, scaleNext: 0.90, scalePrev: 0.76, scaleFar: 0.72 },
+      { id: "duo-spotlight", label: "2行くっきり＋帯", anchorY: 0.30, scaleActive: 1.16, scaleNext: 0.90, scalePrev: 0.76, scaleFar: 0.72 }
     ];
 
     // フォールバック用（lyrics.js 読み込み失敗時などに使用）
@@ -1248,9 +1286,9 @@
     }
 
     /**
-     * 曲全体の基本サイズ（--auto-scale）は高さ基準で統一し、
-     * 横幅からはみ出す長い行は「その状態（active/next/prev）の拡大率で画面幅を超えるときだけ」上限を抑える
-     * （長い行が next や prev にいるときに不必要に小さく見えるのを防ぐ）
+     * 曲全体の基本サイズ（--auto-scale）を高さ＋横幅の両基準で統一し、
+     * 短い行だけが不自然に大きくなるのを防ぐ。
+     * 極端に長い行が下限(0.45)でも画面幅を超える場合のみ、その行の上限倍率を抑える。
      */
     function applyDynamicScale() {
       const root = document.documentElement;
@@ -1261,8 +1299,16 @@
 
       const stageWidth = stageEl.clientWidth || window.innerWidth;
       const stageHeight = stageEl.clientHeight || window.innerHeight;
+      const modeCfg = getCurrentViewModeConfig();
+      const maxWidthRatio =
+        modeCfg.id === "spotlight" || modeCfg.id === "duo-spotlight" ? 0.90 : 0.94;
+      const availableWidth = stageWidth * maxWidthRatio;
+      const targetMaxScale =
+        typeof modeCfg.scaleUniform === "number"
+          ? modeCfg.scaleUniform
+          : Math.max(modeCfg.scaleActive || 1.14, modeCfg.scaleNext || 0.79, modeCfg.scalePrev || 0.76);
 
-      // 1. 高さチェック：隣接2行ペアがステージ高さの68%に収まるようにベースサイズを確定
+      // 1. 高さチェック：隣接2行ペアがステージ高さの68%に収まるようにする
       const availableHeight = stageHeight * 0.68;
       let maxCombinedHeight = 0;
       for (let i = 0; i < lineElements.length; i++) {
@@ -1279,14 +1325,22 @@
         heightScale = availableHeight / maxCombinedHeight;
       }
 
-      const autoScale = Math.max(0.45, Math.min(1, heightScale));
+      // 2. 横幅チェック（曲全体で統一）：全行の最大幅が targetMaxScale 時に画面幅に収まる倍率を算出
+      let widthScale = 1;
+      lineElements.forEach((el) => {
+        const w = el.offsetWidth;
+        if (w > 0 && targetMaxScale > 0) {
+          const needed = availableWidth / (w * targetMaxScale);
+          if (needed < widthScale) {
+            widthScale = needed;
+          }
+        }
+      });
+
+      const autoScale = Math.max(0.45, Math.min(1, heightScale, widthScale));
       root.style.setProperty("--auto-scale", autoScale.toFixed(3));
 
-      // 2. 各行の横幅チェック：現在の表示モードの倍率ごとに、
-      //    画面幅(94%)を超える場合のみその状態の倍率を画面幅上限(fitScale)に抑える
-      const modeCfg = getCurrentViewModeConfig();
-      const maxWidthRatio = modeCfg.id === "spotlight" ? 0.90 : 0.94;
-      const availableWidth = stageWidth * maxWidthRatio;
+      // 3. 安全装置：下限(0.45)でも画面幅を超える極端に長い行のみ個別に倍率上限を抑える
       lineElements.forEach((el) => {
         const baseWidth = el.offsetWidth;
         const fitScale = baseWidth > 0 ? Math.max(0.35, availableWidth / baseWidth) : 99;
