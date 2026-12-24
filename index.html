@@ -297,6 +297,12 @@
       overflow-wrap: anywhere;
     }
 
+    /* 明朝体切り替え（歌詞のみ適用し、UIとコードは読みやすいゴシックを維持） */
+    body.font-mincho .lyric-line {
+      font-family: "Hiragino Mincho ProN", "Yu Mincho", "YuMincho", "Noto Serif JP", "MS PMincho", serif;
+      font-weight: 700;
+    }
+
     /* すぐ次の行（同じサイズ・同じ左端位置で控えめな明るさ） */
     .lyric-line.is-next {
       color: var(--next-color);
@@ -643,6 +649,7 @@
       <button class="ctrl-btn" id="btn-scale-down" type="button" aria-label="文字を小さく">A-</button>
       <span class="scale-indicator" id="scale-indicator">100%</span>
       <button class="ctrl-btn" id="btn-scale-up" type="button" aria-label="文字を大きく">A+</button>
+      <button class="ctrl-btn" id="btn-font" type="button" aria-label="書体切り替え">書体: ゴシック</button>
       <button class="ctrl-btn" id="btn-chords" type="button" aria-label="コード表示切り替え">コード: ON</button>
       <button class="ctrl-btn" id="btn-edit-lyrics" type="button" aria-label="歌詞を編集">歌詞編集</button>
     </div>
@@ -687,6 +694,7 @@
     const STORAGE_KEY_SONG = "lyrics_viewer_song_id_v1";
     const STORAGE_KEY_SONGS = "lyrics_viewer_songs_v1";
     const STORAGE_KEY_CHORDS = "lyrics_viewer_show_chords_v1";
+    const STORAGE_KEY_FONT = "lyrics_viewer_font_v1";
     const LYRICS_JSON_URL = "./lyrics.json";
 
     const DISPLAY_ANCHOR_Y = 0.30;
@@ -731,6 +739,7 @@
     const btnFullscreen = document.getElementById("btn-fullscreen");
     const btnScaleDown = document.getElementById("btn-scale-down");
     const btnScaleUp = document.getElementById("btn-scale-up");
+    const btnFont = document.getElementById("btn-font");
     const btnChords = document.getElementById("btn-chords");
     const btnEditLyrics = document.getElementById("btn-edit-lyrics");
 
@@ -756,6 +765,16 @@
     let idleTimer = null;
     let userScale = 1;
     let showChords = true;
+    let fontFamilyMode = "gothic";
+
+    try {
+      const savedFont = localStorage.getItem(STORAGE_KEY_FONT);
+      if (savedFont === "mincho") {
+        fontFamilyMode = "mincho";
+      }
+    } catch (e) {
+      // 読み込み不可環境ではデフォルト値を使用
+    }
 
     try {
       const savedShowChords = localStorage.getItem(STORAGE_KEY_CHORDS);
@@ -773,6 +792,27 @@
       }
     } catch (e) {
       // 読み込み不可環境ではデフォルト値を使用
+    }
+
+    function updateFontModeUI() {
+      const isMincho = fontFamilyMode === "mincho";
+      document.body.classList.toggle("font-mincho", isMincho);
+      if (btnFont) {
+        btnFont.textContent = isMincho ? "書体: 明朝" : "書体: ゴシック";
+      }
+    }
+
+    function toggleFontMode() {
+      fontFamilyMode = fontFamilyMode === "mincho" ? "gothic" : "mincho";
+      try {
+        localStorage.setItem(STORAGE_KEY_FONT, fontFamilyMode);
+      } catch (e) {
+        // 保存不可環境では無視
+      }
+      updateFontModeUI();
+      applyDynamicScale();
+      positionAllChords();
+      requestAnimationFrame(() => scrollToActiveLine(true));
     }
 
     function updateChordsVisibilityUI() {
@@ -1186,10 +1226,12 @@
      * 配色テーマを切り替え
      */
     function cycleTheme() {
+      themes.forEach((t) => {
+        if (t.className) document.body.classList.remove(t.className);
+      });
       themeIndex = (themeIndex + 1) % themes.length;
-      document.body.className = themes[themeIndex].className;
-      if (isCleanFullscreen) {
-        document.body.classList.add("is-clean-fullscreen");
+      if (themes[themeIndex].className) {
+        document.body.classList.add(themes[themeIndex].className);
       }
       btnTheme.textContent = `配色: ${themes[themeIndex].name}`;
     }
@@ -1549,6 +1591,15 @@
       wakeControls();
     });
 
+    if (btnFont) {
+      btnFont.addEventListener("click", (event) => {
+        event.stopPropagation();
+        toggleFontMode();
+        armPedalFocus();
+        wakeControls();
+      });
+    }
+
     if (btnChords) {
       btnChords.addEventListener("click", (event) => {
         event.stopPropagation();
@@ -1743,6 +1794,7 @@
 
     // 初期表示
     scaleIndicator.textContent = `${Math.round(userScale * 100)}%`;
+    updateFontModeUI();
     updateChordsVisibilityUI();
     songSelectEl.addEventListener("change", (event) => {
       event.stopPropagation();
