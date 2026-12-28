@@ -409,7 +409,7 @@
 
     .fade-mask-top {
       top: 0;
-      height: 11cqh;
+      height: var(--fade-top-height, 11cqh);
       background: linear-gradient(to bottom,
           rgba(var(--bg-rgb), 0.92) 0%,
           rgba(var(--bg-rgb), 0.4) 55%,
@@ -473,6 +473,15 @@
       text-align: center;
       font-variant-numeric: tabular-nums;
       pointer-events: none;
+    }
+
+    .pos-indicator {
+      pointer-events: auto;
+      cursor: pointer;
+    }
+
+    .pos-indicator:hover {
+      color: #ffffff;
     }
 
     /* 歌詞編集モーダル */
@@ -597,6 +606,9 @@
         left: 50%;
         right: auto;
         transform: translateX(-50%);
+        max-width: 96vw;
+        flex-wrap: wrap;
+        justify-content: center;
       }
     }
   </style>
@@ -649,6 +661,9 @@
       <button class="ctrl-btn" id="btn-scale-down" type="button" aria-label="文字を小さく">A-</button>
       <span class="scale-indicator" id="scale-indicator">100%</span>
       <button class="ctrl-btn" id="btn-scale-up" type="button" aria-label="文字を大きく">A+</button>
+      <button class="ctrl-btn" id="btn-pos-up" type="button" aria-label="表示位置を上げる">位置↑</button>
+      <span class="scale-indicator pos-indicator" id="pos-indicator" role="button" tabindex="0" title="クリックで初期位置(30%)に戻す" aria-label="表示位置を初期値30%に戻す">30%</span>
+      <button class="ctrl-btn" id="btn-pos-down" type="button" aria-label="表示位置を下げる">位置↓</button>
       <button class="ctrl-btn" id="btn-font" type="button" aria-label="書体切り替え">書体: ゴシック</button>
       <button class="ctrl-btn" id="btn-chords" type="button" aria-label="コード表示切り替え">コード: ON</button>
       <button class="ctrl-btn" id="btn-edit-lyrics" type="button" aria-label="歌詞を編集">歌詞編集</button>
@@ -691,13 +706,17 @@
   </script>
   <script>
     const STORAGE_KEY_SCALE = "lyrics_viewer_user_scale_v1";
+    const STORAGE_KEY_ANCHOR_Y = "lyrics_viewer_anchor_y_v1";
     const STORAGE_KEY_SONG = "lyrics_viewer_song_id_v1";
     const STORAGE_KEY_SONGS = "lyrics_viewer_songs_v1";
     const STORAGE_KEY_CHORDS = "lyrics_viewer_show_chords_v1";
     const STORAGE_KEY_FONT = "lyrics_viewer_font_v1";
     const LYRICS_JSON_URL = "./lyrics.json";
 
-    const DISPLAY_ANCHOR_Y = 0.30;
+    const DEFAULT_ANCHOR_Y = 0.30;
+    const MIN_ANCHOR_Y = 0.05;
+    const MAX_ANCHOR_Y = 0.60;
+    const ANCHOR_Y_STEP = 0.05;
     const SIDE_PADDING_RATIO = 0.032; // 左上の曲名(.header-bar)の左右余白 3.2cqw と一致
 
     // フォールバック用（lyrics.js 読み込み失敗時などに使用）
@@ -732,6 +751,7 @@
     const footerHint = document.getElementById("footer-hint");
     const bottomBar = document.getElementById("bottom-bar");
     const scaleIndicator = document.getElementById("scale-indicator");
+    const posIndicator = document.getElementById("pos-indicator");
 
     const btnPedal = document.getElementById("btn-pedal");
     const btnTheme = document.getElementById("btn-theme");
@@ -739,6 +759,8 @@
     const btnFullscreen = document.getElementById("btn-fullscreen");
     const btnScaleDown = document.getElementById("btn-scale-down");
     const btnScaleUp = document.getElementById("btn-scale-up");
+    const btnPosUp = document.getElementById("btn-pos-up");
+    const btnPosDown = document.getElementById("btn-pos-down");
     const btnFont = document.getElementById("btn-font");
     const btnChords = document.getElementById("btn-chords");
     const btnEditLyrics = document.getElementById("btn-edit-lyrics");
@@ -764,8 +786,18 @@
     let themeIndex = 0;
     let idleTimer = null;
     let userScale = 1;
+    let anchorY = DEFAULT_ANCHOR_Y;
     let showChords = true;
     let fontFamilyMode = "gothic";
+
+    try {
+      const savedAnchorY = parseFloat(localStorage.getItem(STORAGE_KEY_ANCHOR_Y));
+      if (!Number.isNaN(savedAnchorY) && savedAnchorY >= MIN_ANCHOR_Y && savedAnchorY <= MAX_ANCHOR_Y) {
+        anchorY = Math.round(savedAnchorY * 100) / 100;
+      }
+    } catch (e) {
+      // 読み込み不可環境ではデフォルト値を使用
+    }
 
     try {
       const savedFont = localStorage.getItem(STORAGE_KEY_FONT);
@@ -1153,14 +1185,36 @@
     }
 
     /**
-     * アクティブ行の上端を一定の基準位置（上から30%）に揃えてスムーズにスクロール
+     * 歌詞の表示位置（上から何%の位置か）を更新・保存
+     */
+    function applyAnchorFadeMask() {
+      const fadeTopRatio = Math.max(0, Math.min(0.11, anchorY - 0.06));
+      document.documentElement.style.setProperty("--fade-top-height", `${(fadeTopRatio * 100).toFixed(1)}cqh`);
+    }
+
+    function updateAnchorY(newAnchorY) {
+      anchorY = Math.round(Math.max(MIN_ANCHOR_Y, Math.min(MAX_ANCHOR_Y, newAnchorY)) * 100) / 100;
+      if (posIndicator) {
+        posIndicator.textContent = `${Math.round(anchorY * 100)}%`;
+      }
+      applyAnchorFadeMask();
+      try {
+        localStorage.setItem(STORAGE_KEY_ANCHOR_Y, String(anchorY));
+      } catch (e) {
+        // 保存不可環境では無視
+      }
+      requestAnimationFrame(() => scrollToActiveLine(true));
+    }
+
+    /**
+     * アクティブ行の上端を基準位置（デフォルト上から30%、調整可）に揃えてスムーズにスクロール
      */
     function scrollToActiveLine(immediate = false) {
       const activeEl = lineElements[activeIndex];
       if (!activeEl) return;
 
       const stageHeight = stageEl.clientHeight || window.innerHeight;
-      const topAnchorY = stageHeight * DISPLAY_ANCHOR_Y;
+      const topAnchorY = stageHeight * anchorY;
       const translateY = topAnchorY - activeEl.offsetTop;
 
       if (immediate) {
@@ -1591,6 +1645,42 @@
       wakeControls();
     });
 
+    if (btnPosUp) {
+      btnPosUp.addEventListener("click", (event) => {
+        event.stopPropagation();
+        updateAnchorY(anchorY - ANCHOR_Y_STEP);
+        armPedalFocus();
+        wakeControls();
+      });
+    }
+
+    if (btnPosDown) {
+      btnPosDown.addEventListener("click", (event) => {
+        event.stopPropagation();
+        updateAnchorY(anchorY + ANCHOR_Y_STEP);
+        armPedalFocus();
+        wakeControls();
+      });
+    }
+
+    if (posIndicator) {
+      posIndicator.addEventListener("click", (event) => {
+        event.stopPropagation();
+        updateAnchorY(DEFAULT_ANCHOR_Y);
+        armPedalFocus();
+        wakeControls();
+      });
+      posIndicator.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+          event.preventDefault();
+          event.stopPropagation();
+          updateAnchorY(DEFAULT_ANCHOR_Y);
+          armPedalFocus();
+          wakeControls();
+        }
+      });
+    }
+
     if (btnFont) {
       btnFont.addEventListener("click", (event) => {
         event.stopPropagation();
@@ -1794,6 +1884,10 @@
 
     // 初期表示
     scaleIndicator.textContent = `${Math.round(userScale * 100)}%`;
+    if (posIndicator) {
+      posIndicator.textContent = `${Math.round(anchorY * 100)}%`;
+    }
+    applyAnchorFadeMask();
     updateFontModeUI();
     updateChordsVisibilityUI();
     songSelectEl.addEventListener("change", (event) => {
