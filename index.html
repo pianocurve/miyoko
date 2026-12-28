@@ -484,6 +484,69 @@
       color: #ffffff;
     }
 
+    /* 右端の縦型ドット／バー ミニマップ（全画面モードでも常時表示） */
+    .song-minimap {
+      position: absolute;
+      right: 1.1cqw;
+      top: 50%;
+      transform: translateY(-50%);
+      height: min(62cqh, calc(var(--minimap-count, 20) * 3.8cqh));
+      max-height: 62cqh;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      justify-content: space-between;
+      gap: 2px;
+      padding: 6px 4px;
+      z-index: 40;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    .minimap-tick {
+      position: relative;
+      display: block;
+      border: 0;
+      padding: 0;
+      width: clamp(8px, 0.75cqw, 12px);
+      height: clamp(3px, 0.45cqh, 5px);
+      border-radius: 9999px;
+      background-color: rgba(255, 255, 255, 0.22);
+      cursor: pointer;
+      flex-shrink: 0;
+      transition:
+        width 0.2s ease,
+        height 0.2s ease,
+        background-color 0.2s ease,
+        opacity 0.2s ease,
+        box-shadow 0.2s ease;
+    }
+
+    /* タップしやすい透明の当たり判定 */
+    .minimap-tick::before {
+      content: "";
+      position: absolute;
+      inset: -3px -10px;
+    }
+
+    .minimap-tick.is-done {
+      background-color: var(--active-color);
+      opacity: 0.32;
+    }
+
+    .minimap-tick.is-active {
+      width: clamp(16px, 1.55cqw, 24px);
+      height: clamp(4px, 0.6cqh, 6px);
+      background-color: var(--active-color);
+      opacity: 1;
+      box-shadow: 0 0 8px rgba(255, 212, 59, 0.45);
+    }
+
+    .minimap-tick:hover {
+      background-color: var(--active-color);
+      opacity: 0.9;
+    }
+
     /* 歌詞編集モーダル */
     .modal-backdrop {
       position: fixed;
@@ -630,19 +693,8 @@
     </header>
 
     <!-- iPadOS向けキー入力受け取り用（readonlyを外しuser-select:textにすることでiPadOSのカーソル移動イベントを受信） -->
-    <input
-      type="text"
-      id="key-capture-input"
-      class="key-capture-input"
-      inputmode="none"
-      autocomplete="off"
-      autocorrect="off"
-      autocapitalize="off"
-      spellcheck="false"
-      lang="en"
-      value="abxyz"
-      aria-hidden="true"
-    >
+    <input type="text" id="key-capture-input" class="key-capture-input" inputmode="none" autocomplete="off"
+      autocorrect="off" autocapitalize="off" spellcheck="false" lang="en" value="abxyz" aria-hidden="true">
 
     <!-- スクロールステージ -->
     <main class="stage" id="stage" tabindex="0" aria-label="歌詞スクロール表示エリア">
@@ -662,15 +714,20 @@
       <span class="scale-indicator" id="scale-indicator">100%</span>
       <button class="ctrl-btn" id="btn-scale-up" type="button" aria-label="文字を大きく">A+</button>
       <button class="ctrl-btn" id="btn-pos-up" type="button" aria-label="表示位置を上げる">位置↑</button>
-      <span class="scale-indicator pos-indicator" id="pos-indicator" role="button" tabindex="0" title="クリックで初期位置(30%)に戻す" aria-label="表示位置を初期値30%に戻す">30%</span>
+      <span class="scale-indicator pos-indicator" id="pos-indicator" role="button" tabindex="0"
+        title="クリックで初期位置(30%)に戻す" aria-label="表示位置を初期値30%に戻す">30%</span>
       <button class="ctrl-btn" id="btn-pos-down" type="button" aria-label="表示位置を下げる">位置↓</button>
       <button class="ctrl-btn" id="btn-font" type="button" aria-label="書体切り替え">書体: ゴシック</button>
       <button class="ctrl-btn" id="btn-chords" type="button" aria-label="コード表示切り替え">コード: ON</button>
       <button class="ctrl-btn" id="btn-edit-lyrics" type="button" aria-label="歌詞を編集">歌詞編集</button>
     </div>
 
+    <!-- 右端の縦型ドット／バー ミニマップ（現在位置表示・タップで移動可） -->
+    <nav class="song-minimap" id="song-minimap" aria-label="曲の進行ミニマップ"></nav>
+
     <!-- 全画面（集中表示）モード解除用の控えめなボタン -->
-    <button class="ctrl-btn exit-clean-fullscreen-btn" id="btn-exit-clean-fullscreen" type="button" aria-label="全画面を解除">解除</button>
+    <button class="ctrl-btn exit-clean-fullscreen-btn" id="btn-exit-clean-fullscreen" type="button"
+      aria-label="全画面を解除">解除</button>
   </div>
 
   <!-- 歌詞編集モーダル -->
@@ -752,6 +809,7 @@
     const bottomBar = document.getElementById("bottom-bar");
     const scaleIndicator = document.getElementById("scale-indicator");
     const posIndicator = document.getElementById("pos-indicator");
+    const songMinimapEl = document.getElementById("song-minimap");
 
     const btnPedal = document.getElementById("btn-pedal");
     const btnTheme = document.getElementById("btn-theme");
@@ -782,6 +840,7 @@
     let currentSongIndex = 0;
     let lyrics = [];
     let lineElements = [];
+    let minimapTicks = [];
     let activeIndex = 0;
     let themeIndex = 0;
     let idleTimer = null;
@@ -1082,6 +1141,31 @@
         trackEl.appendChild(el);
         return el;
       });
+
+      renderMinimap();
+    }
+
+    /**
+     * 右端の縦型ドット／バー ミニマップを生成
+     */
+    function renderMinimap() {
+      if (!songMinimapEl) return;
+      songMinimapEl.innerHTML = "";
+      songMinimapEl.style.setProperty("--minimap-count", String(lineElements.length));
+      minimapTicks = lineElements.map((_, idx) => {
+        const tick = document.createElement("button");
+        tick.type = "button";
+        tick.className = "minimap-tick";
+        tick.setAttribute("aria-label", `${idx + 1}行目へ移動`);
+        tick.addEventListener("click", (event) => {
+          event.stopPropagation();
+          setActiveLine(idx);
+          armPedalFocus();
+          wakeControls();
+        });
+        songMinimapEl.appendChild(tick);
+        return tick;
+      });
     }
 
     /**
@@ -1253,6 +1337,15 @@
       });
 
       counterEl.textContent = `${activeIndex + 1} / ${total}`;
+      minimapTicks.forEach((tick, idx) => {
+        tick.classList.toggle("is-active", idx === activeIndex);
+        tick.classList.toggle("is-done", idx < activeIndex);
+        if (idx === activeIndex) {
+          tick.setAttribute("aria-current", "true");
+        } else {
+          tick.removeAttribute("aria-current");
+        }
+      });
       if (immediate) {
         scrollToActiveLine(true);
       } else {
@@ -1317,12 +1410,12 @@
       if (nextState) {
         const req = docEl.requestFullscreen || docEl.webkitRequestFullscreen;
         if (req) {
-          Promise.resolve(req.call(docEl)).catch(() => {});
+          Promise.resolve(req.call(docEl)).catch(() => { });
         }
       } else if (isNativeFullscreen) {
         const exit = document.exitFullscreen || document.webkitExitFullscreen;
         if (exit) {
-          Promise.resolve(exit.call(document)).catch(() => {});
+          Promise.resolve(exit.call(document)).catch(() => { });
         }
       }
     }
@@ -1915,7 +2008,7 @@
       navigator.serviceWorker
         .register("./sw.js?v=3", { updateViaCache: "none" })
         .then((reg) => reg.update())
-        .catch(() => {});
+        .catch(() => { });
     }
   </script>
 </body>
